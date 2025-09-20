@@ -106,6 +106,21 @@ export class MCPConnector {
   }
 
   private async extractThemeInfo(webpageContent: string): Promise<string> {
+    // Create cache key based on content hash
+    const contentHash = this.createSimpleHash(webpageContent.substring(0, 3000));
+    const gptCacheKey = `gpt_theme_${contentHash}`;
+
+    // Check if we already have GPT-4o-mini results for this content
+    try {
+      const cachedResult = localStorage.getItem(gptCacheKey);
+      if (cachedResult) {
+        console.log('Cache HIT: Using cached GPT-4o-mini theme extraction');
+        return cachedResult;
+      }
+    } catch (error) {
+      console.warn('Error reading GPT cache:', error);
+    }
+
     try {
       console.log('Extracting theme info with GPT-4o-mini...');
 
@@ -147,6 +162,15 @@ Format your response exactly as shown above with those labels.`;
       const themeInfo = data.choices[0].message.content.trim();
 
       console.log('Extracted theme info:', themeInfo);
+
+      // Cache the GPT-4o-mini result
+      try {
+        localStorage.setItem(gptCacheKey, themeInfo);
+        console.log('GPT-4o-mini result cached for future use');
+      } catch (cacheError) {
+        console.warn('Failed to cache GPT-4o-mini result:', cacheError);
+      }
+
       return themeInfo;
 
     } catch (error) {
@@ -177,9 +201,31 @@ Format your response exactly as shown above with those labels.`;
     }
   }
 
+  private createSimpleHash(input: string): string {
+    // Create a simple hash of the input string
+    let hash = 0;
+    for (let i = 0; i < input.length; i++) {
+      const char = input.charCodeAt(i);
+      hash = ((hash << 5) - hash) + char;
+      hash = hash & hash; // Convert to 32-bit integer
+    }
+    return Math.abs(hash).toString(36);
+  }
+
   clearCache(): void {
     this.webpageCache.clear();
     this.themeCache.clear();
+
+    // Also clear GPT cache
+    try {
+      const allKeys = Object.keys(localStorage);
+      const gptKeys = allKeys.filter(key => key.startsWith('gpt_theme_'));
+      gptKeys.forEach(key => localStorage.removeItem(key));
+      console.log(`Cleared ${gptKeys.length} GPT-4o-mini cached results`);
+    } catch (error) {
+      console.warn('Error clearing GPT cache:', error);
+    }
+
     console.log('MCP cache cleared');
   }
 

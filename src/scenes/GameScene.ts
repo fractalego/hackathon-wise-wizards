@@ -678,13 +678,20 @@ export default class GameScene extends Phaser.Scene {
 
   private extractLearningPoints(): string {
     // Get learning points from MCP summary
+    console.log('Current mcpSummary:', this.mcpSummary);
+
     if (this.mcpSummary) {
       const learningMatch = this.mcpSummary.match(/MOST_RELEVANT_LEARNING_POINTS:\s*(.+?)(?:\n|$)/i);
+      console.log('Learning match result:', learningMatch);
+
       if (learningMatch && learningMatch[1]) {
         const points = learningMatch[1].trim();
+        console.log('Extracted points:', points);
+
         // Split by comma and take a random learning point
         const pointsArray = points.split(',').map(p => p.trim());
         const randomPoint = pointsArray[Math.floor(Math.random() * pointsArray.length)];
+        console.log('Selected random point:', randomPoint);
         return randomPoint;
       }
     }

@@ -95,13 +95,19 @@ export default class LoadingScene extends Phaser.Scene {
       // Get MCP theme
       this.updateStatus('Connecting to MCP server...');
       try {
-        this.mcpSummary = await this.mcpConnector.getTheme();
-        this.imageGenerator.setMCPSummary(this.mcpSummary);
+        // Get the full MCP response with learning points
+        const fullMcpResponse = await this.mcpConnector.getSummary();
+        const themeOnly = await this.mcpConnector.getTheme();
+
+        // Use full response for GameScene (contains learning points)
+        this.mcpSummary = fullMcpResponse;
+        // Use theme only for image generation
+        this.imageGenerator.setMCPSummary(themeOnly);
         this.updateStatus('Theme loaded successfully');
       } catch (error) {
         console.error('Failed to get MCP theme:', error);
-        this.mcpSummary = 'Default fantasy adventure theme';
-        this.imageGenerator.setMCPSummary(this.mcpSummary);
+        this.mcpSummary = 'THEME: Classical Physics\nSUMMARY: Default physics theme\nMOST_RELEVANT_LEARNING_POINTS: Newton\'s First Law, Conservation of Energy, Gravitational Force, Momentum Transfer, Kinetic Energy';
+        this.imageGenerator.setMCPSummary('Classical Physics');
         this.updateStatus('Using default theme');
       }
 
