@@ -4,6 +4,7 @@ import CollisionService from '../services/CollisionService';
 import MCPConnector from '../services/MCPConnector';
 import ImageGenerationService, { GeneratedImages } from '../services/ImageGenerationService';
 import { TILE_TYPES, getTileBySymbol, RoomLayout, WorldLayout, DoorConnection } from '../config/tiles';
+import { WIZARD_PROMPTS } from '../config/prompts';
 
 export default class GameScene extends Phaser.Scene {
   private currentArea: Area | null = null;
@@ -13,7 +14,7 @@ export default class GameScene extends Phaser.Scene {
   private enemies: Map<string, Phaser.GameObjects.Sprite> = new Map();
   private enemyData: Map<string, { sprite: Phaser.GameObjects.Sprite; type: number; startX: number; startY: number; phase: number }> = new Map();
   private treasures: Map<string, Phaser.GameObjects.Sprite> = new Map();
-  private wizards: Map<string, Phaser.GameObjects.Sprite> = new Map();
+  private wizards: Map<string, Phaser.GameObjects.Text> = new Map();
   private wizardQuestions: Map<string, { question: string; correctAnswer: string; explanation: string }> = new Map();
   private usedLearningPoints: Set<string> = new Set();
   private globalWizardQuestions: Map<string, { question: string; correctAnswer: string; explanation: string }> = new Map();
@@ -569,17 +570,18 @@ export default class GameScene extends Phaser.Scene {
     const wizardPosition = shuffledTiles[0];
     const wizardId = `wizard_${this.currentRoomId}`;
 
-    // Create wizard sprite (use a placeholder for now)
-    const wizardSprite = this.add.sprite(
+    // Create wizard sprite using text emoji instead of image
+    const wizardSprite = this.add.text(
       wizardPosition.x,
       wizardPosition.y,
-      'player' // Using player sprite as placeholder for wizard
-    );
+      '🧙‍♂️',
+      {
+        fontSize: '32px'
+      }
+    ).setOrigin(0.5, 0.5);
 
     // Set wizard appearance
     wizardSprite.setDepth(75); // Between enemies and player
-    wizardSprite.setTint(0x9966ff); // Purple tint to distinguish from player
-    wizardSprite.setDisplaySize(32, 32);
 
     // Add a magical glow effect
     this.tweens.add({
@@ -1042,9 +1044,9 @@ export default class GameScene extends Phaser.Scene {
             dropZoneBg.setStrokeStyle(4, 0x00ff00, 1.0);
           }
 
-          // Process the answer
+          // Process the answer and handle item removal based on correctness
           this.time.delayedCall(500, () => {
-            this.selectWizardAnswer(learningPoint, this.currentWizardData!);
+            this.processWizardAnswer(learningPoint, inventoryItem, this.currentWizardData!);
           });
         } else {
           console.log('MISS: Item too far from drop zone. Distance:', Math.round(distance));
@@ -1547,7 +1549,7 @@ export default class GameScene extends Phaser.Scene {
 
   private async generateQuestionWithGPT(correctAnswer: string, allAnswers: string[], roomId: string): Promise<string> {
     try {
-      const prompt = `Generate a unique, clear, educational question where "${correctAnswer}" is the correct answer. This question is for room "${roomId}" in a learning game, so make it distinct from other questions about the same topic. The question should test understanding of the concept. Keep it concise (1-2 sentences). Don't mention the answer in the question. Make it engaging and specific.`;
+      const prompt = WIZARD_PROMPTS.generateQuestion(correctAnswer, roomId);
 
       const response = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
@@ -1579,7 +1581,7 @@ export default class GameScene extends Phaser.Scene {
       // Get the original webpage content from MCP connector
       const webpageContent = await this.mcpConnector.getSummary();
 
-      const prompt = `Based on the following educational content, provide a detailed explanation of "${correctAnswer}". Use information from the content below to create an educational explanation (2-3 sentences):\n\n${webpageContent}`;
+      const prompt = WIZARD_PROMPTS.generateExplanation(correctAnswer, webpageContent);
 
       const response = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
@@ -1755,6 +1757,42 @@ export default class GameScene extends Phaser.Scene {
 
       this.wizardPopup.add(inventoryHint);
     }
+  }
+
+  private processWizardAnswer(selectedAnswer: string, inventoryItem: Phaser.GameObjects.Text, wizardData: { question: string; correctAnswer: string; explanation: string }): void {
+    const isCorrect = selectedAnswer.toLowerCase().trim() === wizardData.correctAnswer.toLowerCase().trim();
+
+    console.log('Processing wizard answer:', selectedAnswer, 'Correct:', isCorrect);
+
+    if (isCorrect) {
+      console.log('Correct answer! Item returns to inventory (never removed).');
+      // Correct answer - item returns to inventory, never removed
+      inventoryItem.setData('dropped', false); // This will make it snap back
+      this.showWizardResult(true, wizardData.explanation);
+    } else {
+      console.log('Wrong answer! Item returns to inventory.');
+      // Wrong answer - item returns to inventory
+      inventoryItem.setData('dropped', false); // This will make it snap back
+      this.showWizardResult(false, `Incorrect. The correct answer is: ${wizardData.correctAnswer}`);
+    }
+  }
+
+  private removeInventoryItem(itemToRemove: Phaser.GameObjects.Text): void {
+    // Remove from inventory items array
+    const index = this.inventoryItems.indexOf(itemToRemove);
+    if (index > -1) {
+      this.inventoryItems.splice(index, 1);
+    }
+
+    // Remove from inventory container
+    if (this.inventoryContainer) {
+      this.inventoryContainer.remove(itemToRemove);
+    }
+
+    // Destroy the item
+    itemToRemove.destroy();
+
+    console.log(`Removed item from inventory. Remaining items: ${this.inventoryItems.length}`);
   }
 
   private selectWizardAnswer(selectedAnswer: string, wizardData: { question: string; correctAnswer: string; explanation: string }): void {

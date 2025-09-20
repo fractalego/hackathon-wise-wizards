@@ -86,3 +86,28 @@ export function createThemePrompt(basePrompt: string, theme: string): string {
 
   return `${themeContext}. ${basePrompt}. Digital art style, game asset, clean background, high quality, detailed. You are given a heatmap of where the character cannot move. Please use the heatmap to generate a relevant background image`;
 }
+
+// MCP Content Processing Prompts
+export const MCP_PROMPTS = {
+  extractThemeInfo: (webpageContent: string) => `Analyze the following webpage content and extract exactly these three elements:
+
+THEME: [A single word or short phrase describing the main theme/topic]
+SUMMARY: [2-3 sentences summarizing the key content]
+MOST_RELEVANT_LEARNING_POINTS: [3-5 key learning points separated by commas]
+
+Webpage content:
+${webpageContent.substring(0, 300000)}
+
+Format your response exactly as shown above with those labels.`
+};
+
+// Wizard Question Generation Prompts
+export const WIZARD_PROMPTS = {
+  generateQuestion: (correctAnswer: string, roomId: string) =>
+    `Generate a unique, clear, educational question where "${correctAnswer}" is the correct answer. This question is for room "${roomId}" in a learning game, so make it distinct from other questions about the same topic. The question should test understanding of the concept. Keep it concise (1-2 sentences). Don't mention the answer in the question. Make it engaging and specific.`,
+
+  generateExplanation: (correctAnswer: string, webpageContent: string) =>
+    `Based on the following educational content, provide a detailed explanation of "${correctAnswer}". Use information from the content below to create an educational explanation (2-3 sentences):
+
+${webpageContent}`
+};

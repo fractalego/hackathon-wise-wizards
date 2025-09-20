@@ -1,3 +1,5 @@
+import { MCP_PROMPTS } from '../config/prompts';
+
 export class MCPConnector {
   private baseUrl: string;
   private sseEndpoint: string;
@@ -124,16 +126,7 @@ export class MCPConnector {
     try {
       console.log('Extracting theme info with GPT-4o-mini...');
 
-      const prompt = `Analyze the following webpage content and extract exactly these three elements:
-
-THEME: [A single word or short phrase describing the main theme/topic]
-SUMMARY: [2-3 sentences summarizing the key content]
-MOST_RELEVANT_LEARNING_POINTS: [3-5 key learning points separated by commas]
-
-Webpage content:
-${webpageContent.substring(0, 3000)}
-
-Format your response exactly as shown above with those labels.`;
+      const prompt = MCP_PROMPTS.extractThemeInfo(webpageContent);
 
       const response = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
