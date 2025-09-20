@@ -15,12 +15,17 @@ export default class GameScene extends Phaser.Scene {
   private treasures: Map<string, Phaser.GameObjects.Sprite> = new Map();
   private wizards: Map<string, Phaser.GameObjects.Sprite> = new Map();
   private wizardQuestions: Map<string, { question: string; correctAnswer: string; explanation: string }> = new Map();
+  private usedLearningPoints: Set<string> = new Set();
+  private globalWizardQuestions: Map<string, { question: string; correctAnswer: string; explanation: string }> = new Map();
   private inventoryItems: Phaser.GameObjects.Text[] = [];
   private inventoryContainer: Phaser.GameObjects.Container | null = null;
   private inventoryVisible: boolean = false;
   private learningPopup: Phaser.GameObjects.Container | null = null;
   private wizardPopup: Phaser.GameObjects.Container | null = null;
   private currentWizardId: string | null = null;
+  private wizardDropZone: Phaser.GameObjects.Zone | null = null;
+  private currentWizardData: { question: string; correctAnswer: string; explanation: string } | null = null;
+  private wizardDebugGraphics: Phaser.GameObjects.GameObject[] = [];
   private collisionService: CollisionService;
   private mcpConnector: MCPConnector;
   private imageGenerator: ImageGenerationService;
@@ -248,6 +253,10 @@ export default class GameScene extends Phaser.Scene {
     this.setupInteractables();
 
     this.cursors = this.input.keyboard!.createCursorKeys();
+
+    // Enable drag and drop globally
+    this.input.setDefaultCursor('default');
+    console.log('Drag and drop enabled globally');
 
     // Set up inventory toggle key
     const iKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.I);
@@ -960,18 +969,107 @@ export default class GameScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setInteractive({ draggable: true, useHandCursor: true });
 
-    // Add drag functionality
+    // Store original position for snap-back
+    const originalX = inventoryX;
+    const originalY = inventoryY;
+
+    // Add enhanced drag functionality
     inventoryItem.on('dragstart', () => {
-      inventoryItem.setTint(0xffff00); // Yellow tint when dragging
+      console.log('Started dragging:', learningPoint);
+      inventoryItem.setTint(0x00ff00); // Green tint when dragging
+      inventoryItem.setDepth(2500); // Bring to front when dragging
+      inventoryItem.setScale(1.2); // Make it bigger when dragging
+
+      // Add glowing effect
+      inventoryItem.setStroke('#00ff00', 2);
     });
 
     inventoryItem.on('drag', (pointer: any, dragX: number, dragY: number) => {
       inventoryItem.x = dragX;
       inventoryItem.y = dragY;
+
+      // Debug: Log drag position and check if it's near drop zone
+      if (this.wizardDropZone && this.currentWizardData) {
+        const distance = Math.sqrt((dragX - 400) ** 2 + (dragY - 350) ** 2);
+        if (distance < 100) {
+          console.log('DRAG: Item near drop zone! Distance:', Math.round(distance), 'Item pos:', Math.round(dragX), Math.round(dragY), 'Will drop if distance ≤ 80');
+
+          // Change item color when in drop range
+          if (distance <= 80) {
+            inventoryItem.setTint(0x00ff00); // Green when in drop range
+          } else {
+            inventoryItem.setTint(0xffff00); // Yellow when near but not in range
+          }
+        }
+      }
+
+      // Add trail effect (reduced frequency to avoid spam)
+      if (Math.random() < 0.3) {
+        const trail = this.add.text(dragX - 10, dragY - 10, learningPoint, {
+          fontSize: '10px',
+          color: '#ffffff'
+        }).setDepth(2400).setAlpha(0.3);
+
+        this.time.delayedCall(100, () => {
+          if (trail && trail.active) {
+            trail.destroy();
+          }
+        });
+      }
     });
 
     inventoryItem.on('dragend', () => {
+      console.log('DRAGEND: Ended dragging:', learningPoint);
+      console.log('Final position:', inventoryItem.x, inventoryItem.y);
+
+      // Check if dropped near wizard drop zone using distance
+      let droppedSuccessfully = false;
+      if (this.wizardDropZone && this.currentWizardData) {
+        const distance = Math.sqrt((inventoryItem.x - 400) ** 2 + (inventoryItem.y - 350) ** 2);
+        console.log('Distance to drop zone center:', Math.round(distance));
+
+        if (distance <= 80) { // Generous drop distance
+          console.log('SUCCESS: Item dropped within range!', distance);
+          droppedSuccessfully = true;
+
+          // Mark as dropped
+          inventoryItem.setData('dropped', true);
+
+          // Visual feedback in the wizard popup
+          const dropZoneBg = this.wizardPopup?.list.find(obj => obj.type === 'Rectangle') as Phaser.GameObjects.Rectangle;
+          if (dropZoneBg) {
+            dropZoneBg.setFillStyle(0x4caf50, 0.9);
+            dropZoneBg.setStrokeStyle(4, 0x00ff00, 1.0);
+          }
+
+          // Process the answer
+          this.time.delayedCall(500, () => {
+            this.selectWizardAnswer(learningPoint, this.currentWizardData!);
+          });
+        } else {
+          console.log('MISS: Item too far from drop zone. Distance:', Math.round(distance));
+        }
+      }
+
       inventoryItem.clearTint(); // Remove tint when drag ends
+      inventoryItem.setDepth(1600); // Back to normal depth
+      inventoryItem.setScale(1.0); // Back to normal size
+      inventoryItem.setStroke('', 0); // Remove glow
+
+      // Handle failed drops - snap back to original position
+      if (!droppedSuccessfully) {
+        console.log('Snapping back to original position:', originalX, originalY);
+        this.tweens.add({
+          targets: inventoryItem,
+          x: originalX,
+          y: originalY,
+          duration: 300,
+          ease: 'Back.easeOut'
+        });
+      }
+
+      // Reset flag for next drag
+      inventoryItem.setData('dropped', false);
     });
 
     // Add to inventory container and items array
@@ -1289,7 +1387,13 @@ export default class GameScene extends Phaser.Scene {
     }).setOrigin(0.5);
 
     // Extract just the theme from mcpSummary for display
-    let displayTheme = this.mcpSummary || 'Classical Physics';
+    let displayTheme = 'Classical Physics';
+    if (this.mcpSummary) {
+      const themeMatch = this.mcpSummary.match(/THEME:\s*(.+?)(?:\n|$)/i);
+      if (themeMatch && themeMatch[1]) {
+        displayTheme = themeMatch[1].trim();
+      }
+    }
 
     const themeText = this.add.text(0, -20, `"${displayTheme}"`, {
       fontSize: '24px',
@@ -1345,6 +1449,14 @@ export default class GameScene extends Phaser.Scene {
 
   private async generateWizardQuestion(wizardId: string): Promise<void> {
     try {
+      // Check if we already have a global question for this wizard
+      if (this.globalWizardQuestions.has(wizardId)) {
+        const existingQuestion = this.globalWizardQuestions.get(wizardId)!;
+        this.wizardQuestions.set(wizardId, existingQuestion);
+        console.log(`Using existing question for wizard ${wizardId}:`, existingQuestion.question);
+        return;
+      }
+
       // Get all available learning points from MCP summary
       let allLearningPoints: string[] = [];
 
@@ -1366,35 +1478,76 @@ export default class GameScene extends Phaser.Scene {
         ];
       }
 
-      // Select a random learning point as the correct answer
-      const correctAnswer = allLearningPoints[Math.floor(Math.random() * allLearningPoints.length)];
+      // Find unused learning points for this wizard
+      const availablePoints = allLearningPoints.filter(point => !this.usedLearningPoints.has(point));
 
-      // Generate question using GPT-4
-      const question = await this.generateQuestionWithGPT(correctAnswer, allLearningPoints);
+      // If all points are used, reset and use any point
+      let correctAnswer: string;
+      if (availablePoints.length === 0) {
+        console.log('All learning points used, resetting for new questions');
+        this.usedLearningPoints.clear();
+        correctAnswer = allLearningPoints[Math.floor(Math.random() * allLearningPoints.length)];
+      } else {
+        // Select a random unused learning point
+        correctAnswer = availablePoints[Math.floor(Math.random() * availablePoints.length)];
+      }
+
+      // Mark this learning point as used
+      this.usedLearningPoints.add(correctAnswer);
+
+      // Generate question using GPT-4 with room context
+      const question = await this.generateQuestionWithGPT(correctAnswer, allLearningPoints, this.currentRoomId);
       const explanation = await this.generateExplanationWithGPT(correctAnswer);
 
-      this.wizardQuestions.set(wizardId, {
+      const questionData = {
         question,
         correctAnswer,
         explanation
-      });
+      };
 
-      console.log(`Generated question for wizard ${wizardId}:`, { question, correctAnswer });
+      // Store both locally and globally
+      this.wizardQuestions.set(wizardId, questionData);
+      this.globalWizardQuestions.set(wizardId, questionData);
+
+      console.log(`Generated NEW question for wizard ${wizardId} in room ${this.currentRoomId}:`, { question, correctAnswer });
+      console.log(`Used learning points so far:`, Array.from(this.usedLearningPoints));
     } catch (error) {
       console.error('Failed to generate wizard question:', error);
-      // Fallback question
-      const fallbackAnswer = 'Conservation of Energy';
-      this.wizardQuestions.set(wizardId, {
-        question: 'Which principle states that energy cannot be created or destroyed, only transformed?',
+      // Fallback question with room-specific variation
+      const fallbackAnswers = [
+        'Conservation of Energy',
+        'Newton\'s First Law',
+        'Gravitational Force',
+        'Momentum Transfer',
+        'Kinetic Energy'
+      ];
+
+      // Use room ID to pick different fallback for each room
+      const roomIndex = this.currentRoomId ? this.currentRoomId.charCodeAt(this.currentRoomId.length - 1) % fallbackAnswers.length : 0;
+      const fallbackAnswer = fallbackAnswers[roomIndex];
+
+      const fallbackQuestions = {
+        'Conservation of Energy': 'Which principle states that energy cannot be created or destroyed, only transformed?',
+        'Newton\'s First Law': 'Which law states that an object at rest stays at rest unless acted upon by a force?',
+        'Gravitational Force': 'What force attracts objects with mass toward each other?',
+        'Momentum Transfer': 'What occurs when moving objects collide and exchange motion?',
+        'Kinetic Energy': 'What type of energy does a moving object possess?'
+      };
+
+      const questionData = {
+        question: fallbackQuestions[fallbackAnswer as keyof typeof fallbackQuestions] || 'What is this concept?',
         correctAnswer: fallbackAnswer,
-        explanation: 'The principle of Conservation of Energy is fundamental to understanding how energy transforms between different forms while maintaining the total amount constant.'
-      });
+        explanation: `${fallbackAnswer} is an important concept in this field of study.`
+      };
+
+      this.wizardQuestions.set(wizardId, questionData);
+      this.globalWizardQuestions.set(wizardId, questionData);
     }
   }
 
-  private async generateQuestionWithGPT(correctAnswer: string, allAnswers: string[]): Promise<string> {
+  private async generateQuestionWithGPT(correctAnswer: string, allAnswers: string[], roomId: string): Promise<string> {
     try {
-      const prompt = `Generate a clear, educational question where "${correctAnswer}" is the correct answer. The question should be appropriate for a learning game and test understanding of the concept. Keep it concise (1-2 sentences). Don't mention the answer in the question.`;
+      const prompt = `Generate a unique, clear, educational question where "${correctAnswer}" is the correct answer. This question is for room "${roomId}" in a learning game, so make it distinct from other questions about the same topic. The question should test understanding of the concept. Keep it concise (1-2 sentences). Don't mention the answer in the question. Make it engaging and specific.`;
 
       const response = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
@@ -1409,7 +1562,7 @@ export default class GameScene extends Phaser.Scene {
             content: prompt
           }],
           max_tokens: 150,
-          temperature: 0.7
+          temperature: 0.8  // Higher temperature for more variety
         })
       });
 
@@ -1417,7 +1570,7 @@ export default class GameScene extends Phaser.Scene {
       return data.choices[0].message.content.trim();
     } catch (error) {
       console.error('Failed to generate question with GPT:', error);
-      return `What concept is represented by: ${correctAnswer}?`;
+      return `In room ${roomId}, what concept is represented by: ${correctAnswer}?`;
     }
   }
 
@@ -1498,14 +1651,14 @@ export default class GameScene extends Phaser.Scene {
     }).setOrigin(0.5);
 
     // Instructions
-    const instructionText = this.add.text(0, -popupHeight / 2 + 140, 'Select the correct answer from your inventory:', {
+    const instructionText = this.add.text(0, -popupHeight / 2 + 140, 'Open inventory (I) and drag the correct answer here:', {
       fontSize: '14px',
       color: '#cccccc',
       align: 'center'
     }).setOrigin(0.5);
 
-    // Create inventory answer options
-    this.createInventoryAnswerOptions(wizardData);
+    // Create drop zone for answers
+    this.createWizardDropZone(wizardData);
 
     // Close button
     const closeButton = this.add.rectangle(0, popupHeight / 2 - 30, 100, 35, 0x666666);
@@ -1524,53 +1677,84 @@ export default class GameScene extends Phaser.Scene {
     this.wizardPopup.add([background, titleText, questionText, instructionText, closeButton, closeButtonText]);
   }
 
-  private createInventoryAnswerOptions(wizardData: { question: string; correctAnswer: string; explanation: string }): void {
-    if (!this.wizardPopup || this.inventoryItems.length === 0) {
-      // No inventory items available
-      const noItemsText = this.add.text(0, 50, 'You need to collect treasure chests first\nto gather learning points!', {
+  private createWizardDropZone(wizardData: { question: string; correctAnswer: string; explanation: string }): void {
+    if (!this.wizardPopup) return;
+
+    this.currentWizardData = wizardData;
+
+    // Create highly visible drop zone
+    const dropZoneWidth = 450;
+    const dropZoneHeight = 120;
+    const dropZoneBg = this.add.rectangle(0, 50, dropZoneWidth, dropZoneHeight, 0x2a1a4a, 0.9);
+    dropZoneBg.setStrokeStyle(4, 0xffdf00, 1.0); // Bright yellow border
+
+    // Add animated dashed border effect
+    const innerBorder = this.add.rectangle(0, 50, dropZoneWidth - 10, dropZoneHeight - 10, 0x000000, 0);
+    innerBorder.setStrokeStyle(2, 0x9966ff, 0.8);
+
+    // Pulsing animation for visibility
+    this.tweens.add({
+      targets: [dropZoneBg, innerBorder],
+      alpha: { from: 0.9, to: 0.6 },
+      duration: 1000,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut'
+    });
+
+    // Large, clear drop zone text
+    const dropText = this.add.text(0, 35, '🎯 DROP ANSWER HERE 🎯', {
+      fontSize: '18px',
+      color: '#ffdf00',
+      fontStyle: 'bold',
+      align: 'center'
+    }).setOrigin(0.5);
+
+    // Secondary instruction text
+    const instructText = this.add.text(0, 65, 'Drag learning points from inventory (Press I)', {
+      fontSize: '12px',
+      color: '#cccccc',
+      align: 'center'
+    }).setOrigin(0.5);
+
+    // Simple distance-based drop detection (no complex zones needed)
+    // Just create a reference zone for position but don't use Phaser's drop events
+    this.wizardDropZone = this.add.zone(400, 350, dropZoneWidth, dropZoneHeight);
+    this.wizardDropZone.setScrollFactor(0);
+    this.wizardDropZone.setDepth(3001);
+
+    // Add a subtle debug circle to show the drop area
+    const dropCircle = this.add.circle(400, 350, 80, 0x00ff00, 0.2);
+    dropCircle.setScrollFactor(0);
+    dropCircle.setDepth(3000);
+    dropCircle.setStrokeStyle(2, 0x00ff00, 0.5);
+
+    // Store debug graphics for cleanup
+    this.wizardDebugGraphics.push(dropCircle);
+
+    console.log('Created distance-based drop detection at (400, 350) with 80px radius');
+
+    this.wizardPopup.add([dropZoneBg, innerBorder, dropText, instructText]);
+
+    // Show inventory instruction if no items
+    if (this.inventoryItems.length === 0) {
+      const noItemsText = this.add.text(0, 140, '⚠️ You need to collect treasure chests first\nto gather learning points!', {
         fontSize: '16px',
-        color: '#ffaa00',
+        color: '#ff6666',
+        align: 'center',
+        fontStyle: 'bold'
+      }).setOrigin(0.5);
+
+      this.wizardPopup.add(noItemsText);
+    } else {
+      const inventoryHint = this.add.text(0, 140, `📦 You have ${this.inventoryItems.length} learning point(s) in your inventory\nPress 'I' to open inventory`, {
+        fontSize: '14px',
+        color: '#66ccff',
         align: 'center'
       }).setOrigin(0.5);
 
-      this.wizardPopup!.add(noItemsText);
-      return;
+      this.wizardPopup.add(inventoryHint);
     }
-
-    // Create clickable versions of inventory items
-    const itemsPerRow = 3;
-    const startY = 20;
-
-    this.inventoryItems.forEach((item, index) => {
-      const row = Math.floor(index / itemsPerRow);
-      const col = index % itemsPerRow;
-
-      const itemX = -200 + (col * 130);
-      const itemY = startY + (row * 40);
-
-      const answerOption = this.add.text(itemX, itemY, item.text, {
-        fontSize: '14px',
-        color: '#ffffff',
-        backgroundColor: '#444444',
-        padding: { x: 8, y: 4 },
-        wordWrap: { width: 120 }
-      }).setOrigin(0.5)
-        .setInteractive({ useHandCursor: true });
-
-      answerOption.on('pointerdown', () => {
-        this.selectWizardAnswer(item.text, wizardData);
-      });
-
-      answerOption.on('pointerover', () => {
-        answerOption.setBackgroundColor('#666666');
-      });
-
-      answerOption.on('pointerout', () => {
-        answerOption.setBackgroundColor('#444444');
-      });
-
-      this.wizardPopup!.add(answerOption);
-    });
   }
 
   private selectWizardAnswer(selectedAnswer: string, wizardData: { question: string; correctAnswer: string; explanation: string }): void {
@@ -1647,7 +1831,23 @@ export default class GameScene extends Phaser.Scene {
       this.wizardPopup.destroy();
       this.wizardPopup = null;
     }
+    if (this.wizardDropZone) {
+      this.wizardDropZone.destroy();
+      this.wizardDropZone = null;
+    }
+
+    // Clean up all wizard debug graphics
+    this.wizardDebugGraphics.forEach(graphic => {
+      if (graphic && graphic.active) {
+        graphic.destroy();
+      }
+    });
+    this.wizardDebugGraphics = [];
+
     this.currentWizardId = null;
+    this.currentWizardData = null;
+
+    console.log('Wizard popup and debug graphics cleaned up');
   }
 
 }
