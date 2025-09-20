@@ -5,6 +5,7 @@ import MCPConnector from '../services/MCPConnector';
 import ImageGenerationService, { GeneratedImages } from '../services/ImageGenerationService';
 import { TILE_TYPES, getTileBySymbol, RoomLayout, WorldLayout, DoorConnection } from '../config/tiles';
 import { WIZARD_PROMPTS } from '../config/prompts';
+import SpeechService from '../services/SpeechService';
 
 export default class GameScene extends Phaser.Scene {
   private currentArea: Area | null = null;
@@ -30,6 +31,7 @@ export default class GameScene extends Phaser.Scene {
   private collisionService: CollisionService;
   private mcpConnector: MCPConnector;
   private imageGenerator: ImageGenerationService;
+  private speechService: SpeechService;
   private cursors: Phaser.Types.Input.Keyboard.CursorKeys | null = null;
   private backgroundImage: Phaser.GameObjects.Image | null = null;
   private summaryPopup: Phaser.GameObjects.Container | null = null;
@@ -47,6 +49,7 @@ export default class GameScene extends Phaser.Scene {
     this.collisionService = new CollisionService();
     this.mcpConnector = new MCPConnector();
     this.imageGenerator = new ImageGenerationService();
+    this.speechService = new SpeechService();
   }
 
   init(data: { generatedImages: GeneratedImages | null; mcpSummary: string }): void {
@@ -204,18 +207,23 @@ export default class GameScene extends Phaser.Scene {
 
     this.tileMap = this.add.group();
 
-    // Emoji mapping for tile types
+    // Emoji mapping for tile types - very specific walkable surfaces
     const emojiMap: { [key: string]: string } = {
-      '#': this.themeEmojis.wall || '🧱',      // Wall
-      '.': this.themeEmojis.floor || '⬜',     // Floor
-      'D': this.themeEmojis.door || '🚪',      // Door
-      'T': this.themeEmojis.tree || '🌳',      // Tree
-      'R': this.themeEmojis.rock || '🪨',      // Rock
-      'W': this.themeEmojis.water || '💧',     // Water
-      'F': this.themeEmojis.flower || '🌸',    // Flower
-      '+': this.themeEmojis.floor || '⬜',     // Dirt path (use floor)
-      '=': this.themeEmojis.floor || '⬜',     // Stone floor
-      's': this.themeEmojis.sand || '🟨',      // Sand
+      // Barriers/Obstacles (non-walkable)
+      '#': this.themeEmojis.wall || '🧱',        // Wall - solid barriers
+      'T': this.themeEmojis.tree || '🌳',        // Tree - large obstacles
+      'R': this.themeEmojis.rock || '🪨',        // Rock - solid obstacles
+      'W': this.themeEmojis.water || '💧',       // Water - liquid barriers
+
+      // Walkable Surfaces (actual floor/ground types only)
+      '.': this.themeEmojis.floor || '⬜',       // Basic Floor - primary concrete/tile surface
+      '+': this.themeEmojis.path || '🟫',        // Path - walkable corridor/trail
+      '=': this.themeEmojis.stone || '⬛',       // Stone Floor - hard stone/metal surface
+      's': this.themeEmojis.sand || '🟨',        // Sand - dirt/sand/grass surface
+
+      // Functional Elements
+      'D': this.themeEmojis.door || '🚪',        // Door - transitions
+      'F': this.themeEmojis.decoration || '✨',  // Decorative - small non-blocking elements
     };
 
     for (let row = 0; row < this.roomLayout.height; row++) {
@@ -338,6 +346,14 @@ export default class GameScene extends Phaser.Scene {
       localStorage.removeItem('force_emoji_variation');
       console.log('🔒 Emoji variation disabled - back to theme-based consistency');
     };
+    (window as any).toggleSpeech = () => {
+      const isEnabled = this.speechService.toggleSpeech();
+      console.log(`🔊 Speech ${isEnabled ? 'enabled' : 'disabled'}`);
+    };
+    (window as any).stopSpeech = () => {
+      this.speechService.stopSpeaking();
+      console.log('🔇 Speech stopped');
+    };
 
     console.log('🎨 Emoji debugging functions available:');
     console.log('   clearEmojiCache() - Clear cached emojis');
@@ -346,6 +362,9 @@ export default class GameScene extends Phaser.Scene {
     console.log('   forceEmojiVariation() - Force different emojis each reload');
     console.log('   disableEmojiVariation() - Consistent theme-based emojis');
     console.log('   debugCurrentTheme() - Show current theme data');
+    console.log('🎙️ Speech controls available:');
+    console.log('   toggleSpeech() - Enable/disable speech');
+    console.log('   stopSpeech() - Stop current speech');
 
     // Initialize inventory container (hidden by default)
     this.setupInventoryContainer();
@@ -1389,15 +1408,25 @@ export default class GameScene extends Phaser.Scene {
 
       legendItems.push(''); // Empty line for spacing
 
-      // Terrain elements with GPT explanations
-      legendItems.push(`${this.themeEmojis.wall || '🧱'} Wall (#) - ${explanations.wall || 'Room boundaries'}`);
-      legendItems.push(`${this.themeEmojis.floor || '⬜'} Floor (.) - ${explanations.floor || 'Basic walkable ground'}`);
+      // Obstacles (non-walkable) with GPT explanations
+      legendItems.push(`${this.themeEmojis.wall || '🧱'} Wall (#) - ${explanations.wall || 'Solid barriers'}`);
+      legendItems.push(`${this.themeEmojis.tree || '🌳'} Tree (T) - ${explanations.tree || 'Large obstacles'}`);
+      legendItems.push(`${this.themeEmojis.rock || '🪨'} Rock (R) - ${explanations.rock || 'Immovable barriers'}`);
+      legendItems.push(`${this.themeEmojis.water || '💧'} Water (W) - ${explanations.water || 'Flowing barriers'}`);
+
+      legendItems.push(''); // Empty line for spacing
+
+      // Walkable surfaces with GPT explanations
+      legendItems.push(`${this.themeEmojis.floor || '⬜'} Floor (.) - ${explanations.floor || 'Primary walking surface'}`);
+      legendItems.push(`${this.themeEmojis.path || '🟫'} Path (+) - ${explanations.path || 'Walkable pathways'}`);
+      legendItems.push(`${this.themeEmojis.stone || '⬛'} Stone (=) - ${explanations.stone || 'Hard walkable surface'}`);
+      legendItems.push(`${this.themeEmojis.sand || '🟨'} Ground (s) - ${explanations.sand || 'Soft walkable terrain'}`);
+
+      legendItems.push(''); // Empty line for spacing
+
+      // Functional elements
       legendItems.push(`${this.themeEmojis.door || '🚪'} Door (D) - ${explanations.door || 'Room transitions'}`);
-      legendItems.push(`${this.themeEmojis.tree || '🌳'} Tree (T) - ${explanations.tree || 'Blocks movement'}`);
-      legendItems.push(`${this.themeEmojis.rock || '🪨'} Rock (R) - ${explanations.rock || 'Solid obstacles'}`);
-      legendItems.push(`${this.themeEmojis.water || '💧'} Water (W) - ${explanations.water || 'Liquid barriers'}`);
-      legendItems.push(`${this.themeEmojis.flower || '🌸'} Flower (F) - ${explanations.flower || 'Decorative, walkable'}`);
-      legendItems.push(`${this.themeEmojis.sand || '🟨'} Sand (s) - ${explanations.sand || 'Special terrain'}`);
+      legendItems.push(`${this.themeEmojis.decoration || '✨'} Decor (F) - ${explanations.decoration || 'Small decorative elements'}`);
     } else {
       // Fallback if emojis not loaded yet
       legendItems.push('🧙‍♂️ Player - You! Navigate and learn');
@@ -1753,6 +1782,9 @@ export default class GameScene extends Phaser.Scene {
       fontStyle: 'bold'
     }).setOrigin(0.5);
 
+    // Speak the wizard greeting and question
+    this.speechService.speakWizardText(`Greetings, young learner! ${wizardData.question}`);
+
     // Question text
     const questionText = this.add.text(0, -popupHeight / 2 + 80, wizardData.question, {
       fontSize: '16px',
@@ -1923,6 +1955,12 @@ export default class GameScene extends Phaser.Scene {
   private showWizardResult(isCorrect: boolean, message: string): void {
     this.closeWizardPopup();
 
+    // Speak the result
+    const resultSpeech = isCorrect
+      ? `Excellent! You are correct! ${message}`
+      : `Not quite right. ${message}`;
+    this.speechService.speakWizardText(resultSpeech);
+
     const resultWidth = 500;
     const resultHeight = isCorrect ? 500 : 250; // Double height for correct answers
     const resultX = 400;
@@ -1980,6 +2018,9 @@ export default class GameScene extends Phaser.Scene {
   }
 
   private closeWizardPopup(): void {
+    // Stop any ongoing speech when closing wizard popup
+    this.speechService.stopSpeaking();
+
     if (this.wizardPopup) {
       this.wizardPopup.destroy();
       this.wizardPopup = null;

@@ -36,7 +36,8 @@ module.exports = {
     }),
     new webpack.DefinePlugin({
       'process.env.OPENAI_TOKEN': JSON.stringify(process.env.OPENAI_TOKEN),
-      'process.env.CACHED': JSON.stringify(process.env.CACHED)
+      'process.env.CACHED': JSON.stringify(process.env.CACHED),
+      'process.env.ELEVENLABS_API_KEY': JSON.stringify(process.env.ELEVENLABS_API_KEY)
     }),
   ],
   devServer: {

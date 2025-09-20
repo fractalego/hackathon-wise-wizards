@@ -371,35 +371,51 @@ export class MCPConnector {
     const fallbacks: { [key: string]: any } = {
       'physics': {
         player: '🧑‍🔬', enemy1: '🌀', enemy2: '📉', treasure: '🔬',
-        wall: '⚫', floor: '📐', door: '🚀', tree: '📊', rock: '🪨', water: '🌊', flower: '✨', sand: '⚛️'
+        wall: '⚫', tree: '📊', rock: '🪨', water: '🌊',
+        floor: '📐', path: '🟫', stone: '⬛', sand: '⚛️',
+        door: '🚀', decoration: '✨'
       },
       'biology': {
         player: '🧬', enemy1: '🦠', enemy2: '🧟', treasure: '🔬',
-        wall: '🌿', floor: '🟢', door: '🧪', tree: '🌳', rock: '🦴', water: '💧', flower: '🌸', sand: '🧫'
+        wall: '🌿', tree: '🌳', rock: '🦴', water: '💧',
+        floor: '🟢', path: '🟫', stone: '⬛', sand: '🧫',
+        door: '🧪', decoration: '🌸'
       },
       'chemistry': {
         player: '⚗️', enemy1: '💥', enemy2: '☠️', treasure: '💎',
-        wall: '🧱', floor: '🟫', door: '🚪', tree: '🌡️', rock: '⚗️', water: '🧪', flower: '💫', sand: '⚛️'
+        wall: '🧱', tree: '🌡️', rock: '⚗️', water: '🧪',
+        floor: '🟫', path: '🟦', stone: '⬛', sand: '⚛️',
+        door: '🚪', decoration: '💫'
       },
       'programming': {
         player: '👨‍💻', enemy1: '🐛', enemy2: '💥', treasure: '💾',
-        wall: '▪️', floor: '⬜', door: '🖥️', tree: '📁', rock: '🖥️', water: '🌐', flower: '✅', sand: '0️⃣'
+        wall: '▪️', tree: '📁', rock: '🖥️', water: '🌐',
+        floor: '⬜', path: '🟫', stone: '⬛', sand: '0️⃣',
+        door: '🖥️', decoration: '✅'
       },
       'mathematics': {
         player: '🧮', enemy1: '❓', enemy2: '💔', treasure: '📐',
-        wall: '▪️', floor: '⬜', door: '∞', tree: '📊', rock: '🔢', water: '〰️', flower: '✨', sand: '·'
+        wall: '▪️', tree: '📊', rock: '🔢', water: '〰️',
+        floor: '⬜', path: '🟫', stone: '⬛', sand: '·',
+        door: '∞', decoration: '✨'
       },
       'history': {
         player: '🏛️', enemy1: '⏳', enemy2: '📜', treasure: '👑',
-        wall: '🧱', floor: '🏺', door: '🚪', tree: '🗿', rock: '🪨', water: '🌊', flower: '🌸', sand: '⏳'
+        wall: '🧱', tree: '🗿', rock: '🪨', water: '🌊',
+        floor: '🏺', path: '🟫', stone: '⬛', sand: '⏳',
+        door: '🚪', decoration: '🌸'
       },
       'literature': {
         player: '📚', enemy1: '❓', enemy2: '💭', treasure: '💎',
-        wall: '📖', floor: '📄', door: '🚪', tree: '✍️', rock: '📜', water: '💭', flower: '🌸', sand: '.'
+        wall: '📖', tree: '✍️', rock: '📜', water: '💭',
+        floor: '📄', path: '🟫', stone: '⬛', sand: '.',
+        door: '🚪', decoration: '🌸'
       },
       'default': {
         player: '🧙‍♂️', enemy1: '🤯', enemy2: '😵‍💫', treasure: '🧠',
-        wall: '🧱', floor: '⬜', door: '🚪', tree: '🌳', rock: '🪨', water: '💧', flower: '💡', sand: '🟨'
+        wall: '🧱', tree: '🌳', rock: '🪨', water: '💧',
+        floor: '⬜', path: '🟫', stone: '⬛', sand: '🟨',
+        door: '🚪', decoration: '💡'
       }
     };
 

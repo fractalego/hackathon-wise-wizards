@@ -128,13 +128,15 @@ ENEMY1: 🌀
 ENEMY2: 📉
 TREASURE: 🔬
 WALL: ⚫
-FLOOR: 📐
-DOOR: 🚀
 TREE: 📊
 ROCK: 🪨
 WATER: 🌊
-FLOWER: ✨
-SAND: ⚛️
+FLOOR: 📐
+SAND: 🟫
+STONE: ⬜
+PATH: 🟦
+DOOR: 🚀
+DECORATION: ✨
 
 DO NOT include any text explanations, parentheses, or descriptions. Just the emoji character after the colon.
 
@@ -143,14 +145,22 @@ PLAYER: [student/learner/scientist in this field]
 ENEMY1: [thematic challenge/confusion/mistake students face]
 ENEMY2: [different thematic obstacle/misconception]
 TREASURE: [valuable knowledge/discovery in this field]
-WALL: [barriers/boundaries that fit the theme]
-FLOOR: [foundation/base knowledge of this subject]
+
+OBSTACLES (non-walkable barriers):
+WALL: [solid barriers/boundaries that block progress in this field]
+TREE: [large obstacles/complex topics that block movement]
+ROCK: [immovable principles/hard concepts that block passage]
+WATER: [flowing barriers/concepts that can't be crossed]
+
+WALKABLE SURFACES (actual floor/ground types only):
+FLOOR: [primary walking surface - concrete, tiles, ground, etc.]
+SAND: [secondary walkable surface - dirt, sand, grass, etc.]
+STONE: [hard walkable surface - stone, metal, pavement, etc.]
+PATH: [walkable pathway - roads, trails, corridors, etc.]
+
+FUNCTIONAL ELEMENTS:
 DOOR: [transitions/gateways to new concepts]
-TREE: [growth/branching knowledge in this field]
-ROCK: [solid principles/unchanging laws]
-WATER: [flow/movement concepts in this area]
-FLOWER: [beautiful discoveries/elegant solutions]
-SAND: [granular details/fine particles]
+DECORATION: [small decorative elements that don't block movement]
 
 Be creative, thematic, and humorous while keeping emojis visually distinct. NO TEXT EXPLANATIONS.`
 };
