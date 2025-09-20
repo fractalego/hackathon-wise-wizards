@@ -242,6 +242,11 @@ export default class GameScene extends Phaser.Scene {
         }).setOrigin(0.5, 0.5)
           .setDepth(1);  // Tiles are at depth 1, player is at depth 100
 
+        // Set floor tiles to 20% transparency
+        if (tileSymbol === '.') {
+          tileText.setAlpha(0.2);
+        }
+
         this.tileMap.add(tileText);
       }
     }
