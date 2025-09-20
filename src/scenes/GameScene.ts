@@ -9,6 +9,7 @@ export default class GameScene extends Phaser.Scene {
   private currentArea: Area | null = null;
   private player: Phaser.GameObjects.Sprite | null = null;
   private playerData: Player | null = null;
+  private lastSafePosition: Position | null = null;
   private enemies: Map<string, Phaser.GameObjects.Sprite> = new Map();
   private collisionService: CollisionService;
   private mcpConnector: MCPConnector;
@@ -310,8 +311,12 @@ export default class GameScene extends Phaser.Scene {
     // Set player depth to ensure it's above tiles
     this.player.setDepth(100);
 
+    // Save initial spawn position
+    this.lastSafePosition = { ...spawnPosition };
+
     console.log('Player sprite created:', this.player);
     console.log('Player position after creation:', this.player.x, this.player.y);
+    console.log('Initial safe position saved:', this.lastSafePosition);
 
     // Scale AI-generated sprites to 32x32
     if (this.generatedImages?.playerSprite) {
@@ -504,11 +509,73 @@ export default class GameScene extends Phaser.Scene {
 
       // Check for door collisions
       this.checkDoorCollisions();
+
+      // Check for enemy collisions
+      this.checkEnemyCollisions();
     } else {
       this.playerData.state = 'idle';
     }
 
     this.updateEnemies(delta);
+  }
+
+  private checkEnemyCollisions(): void {
+    if (!this.player || !this.playerData) return;
+
+    const playerX = this.player.x;
+    const playerY = this.player.y;
+    const collisionDistance = 24; // Distance at which collision occurs
+
+    // Check collision with each enemy
+    this.enemies.forEach((enemy, enemyId) => {
+      const distance = Math.sqrt(
+        Math.pow(enemy.x - playerX, 2) +
+        Math.pow(enemy.y - playerY, 2)
+      );
+
+      if (distance < collisionDistance) {
+        console.log(`Player collided with enemy ${enemyId}! Respawning...`);
+        this.respawnPlayer();
+      }
+    });
+  }
+
+  private respawnPlayer(): void {
+    if (!this.player || !this.playerData || !this.lastSafePosition) return;
+
+    // Flash the screen red briefly
+    const flash = this.add.rectangle(400, 300, 800, 600, 0xff0000, 0.3)
+      .setDepth(200)
+      .setScrollFactor(0);
+
+    this.tweens.add({
+      targets: flash,
+      alpha: 0,
+      duration: 500,
+      onComplete: () => flash.destroy()
+    });
+
+    // Reset player position to last safe position
+    this.player.x = this.lastSafePosition.x;
+    this.player.y = this.lastSafePosition.y;
+    this.playerData.position = { ...this.lastSafePosition };
+
+    // Show respawn message
+    const respawnText = this.add.text(400, 200, 'Respawned!', {
+      fontSize: '32px',
+      color: '#ff0000',
+      backgroundColor: '#000000',
+      padding: { x: 20, y: 10 }
+    }).setOrigin(0.5)
+      .setDepth(201)
+      .setScrollFactor(0);
+
+    // Remove message after 1.5 seconds
+    this.time.delayedCall(1500, () => {
+      respawnText.destroy();
+    });
+
+    console.log(`Player respawned at (${this.lastSafePosition.x}, ${this.lastSafePosition.y})`);
   }
 
   private checkDoorCollisions(): void {
@@ -598,14 +665,20 @@ export default class GameScene extends Phaser.Scene {
       this.player.y = doorY + offsetY;
       this.playerData.position = { x: this.player.x, y: this.player.y };
 
+      // Update safe position for new room
+      this.lastSafePosition = { x: this.player.x, y: this.player.y };
+
       console.log(`Player positioned at door entrance: (${this.player.x}, ${this.player.y})`);
+      console.log(`Safe position updated for new room`);
     } else {
       // Fallback to random spawn if no corresponding door found
       const newSpawnPos = this.findWalkableSpawnPosition();
       this.player.x = newSpawnPos.x;
       this.player.y = newSpawnPos.y;
       this.playerData.position = newSpawnPos;
+      this.lastSafePosition = { ...newSpawnPos };
       console.log(`Fallback spawn at: (${newSpawnPos.x}, ${newSpawnPos.y})`);
+      console.log(`Safe position updated for fallback spawn`);
     }
   }
 
