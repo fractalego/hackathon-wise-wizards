@@ -10,7 +10,7 @@ export default class LoadingScene extends Phaser.Scene {
   private progressText: Phaser.GameObjects.Text | null = null;
   private statusText: Phaser.GameObjects.Text | null = null;
   private currentProgress: number = 0;
-  private totalSteps: number = 2; // MCP data, world layout (no image generation needed)
+  private totalSteps: number = 5; // MCP data, world layout, emoji generation, enemies, treasures
   private generatedImages: GeneratedImages | null = null;
   private mcpSummary: string = '';
 
@@ -143,22 +143,52 @@ export default class LoadingScene extends Phaser.Scene {
 
       await this.delay(500);
 
-      // Skip player generation - using emoji instead
-      this.updateStatus('Using emoji player character...');
-      console.log('Skipping player generation - using theme-based emoji');
+      // Generate theme-based emojis
+      this.updateStatus('Generating theme-based emojis...');
+      let themeEmojis: any = {};
+
+      try {
+        // Extract theme from MCP summary for emoji generation
+        let theme = 'Classical Physics';
+        if (this.mcpSummary) {
+          const themeMatch = this.mcpSummary.match(/THEME:\s*(.+?)(?:\n|$)/i);
+          if (themeMatch && themeMatch[1]) {
+            theme = themeMatch[1].trim();
+          }
+        }
+
+        console.log('Generating emojis for theme:', theme);
+        themeEmojis = await this.mcpConnector.generateThemeEmojis(theme);
+        console.log('Generated theme emojis:', themeEmojis);
+      } catch (error) {
+        console.error('Failed to generate theme emojis:', error);
+        // Use fallback emojis
+        themeEmojis = {
+          player: '🧙‍♂️', enemy1: '👹', enemy2: '🐉', treasure: '💰',
+          wall: '🧱', floor: '⬜', door: '🚪', tree: '🌳', rock: '🪨', water: '💧', flower: '🌸', sand: '🟨'
+        };
+      }
+
       this.incrementProgress();
 
       await this.delay(500);
 
-      // Use emoji icons for enemies instead of generating images
-      this.updateStatus('Setting up enemy icons...');
-      results.enemySprites = ['👾', '🧌']; // Using emoji icons
+      // Use theme-based emoji icons for enemies
+      this.updateStatus('Setting up themed enemy icons...');
+      results.enemySprites = [
+        themeEmojis.enemy1 || '👹',
+        themeEmojis.enemy2 || '🐉'
+      ];
       this.incrementProgress();
       this.updateStatus('Enemy icons ready');
 
-      // Use emoji icons for treasures instead of generating images
-      this.updateStatus('Setting up treasure icons...');
-      results.treasureSprites = ['🎁', '⚔️', '🧪']; // Using emoji icons
+      // Use theme-based emoji icons for treasures
+      this.updateStatus('Setting up themed treasure icons...');
+      results.treasureSprites = [
+        themeEmojis.treasure || '💰',
+        themeEmojis.flower || '🌸',   // Use flower as second treasure type
+        themeEmojis.rock || '🪨'      // Use rock as third treasure type
+      ];
       this.incrementProgress();
       this.updateStatus('Treasure icons ready');
 

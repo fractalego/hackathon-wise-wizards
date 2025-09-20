@@ -308,6 +308,39 @@ export default class GameScene extends Phaser.Scene {
       this.toggleInventory();
     });
 
+    // Expose emoji debugging functions to console
+    (window as any).clearEmojiCache = () => {
+      this.mcpConnector.clearEmojiCache();
+      console.log('🔄 Reload the page to see new emojis');
+    };
+    (window as any).enableEmojiCacheBypass = () => {
+      this.mcpConnector.enableEmojiCacheBypass();
+      console.log('🔄 Reload the page to generate fresh emojis');
+    };
+    (window as any).disableEmojiCacheBypass = () => {
+      this.mcpConnector.disableEmojiCacheBypass();
+    };
+    (window as any).debugCurrentTheme = () => {
+      console.log('Current theme emojis:', this.themeEmojis);
+      console.log('MCP Summary:', this.mcpSummary);
+    };
+    (window as any).forceEmojiVariation = () => {
+      localStorage.setItem('force_emoji_variation', 'true');
+      console.log('🎲 Emoji variation forced - reload to see different emojis each time');
+    };
+    (window as any).disableEmojiVariation = () => {
+      localStorage.removeItem('force_emoji_variation');
+      console.log('🔒 Emoji variation disabled - back to theme-based consistency');
+    };
+
+    console.log('🎨 Emoji debugging functions available:');
+    console.log('   clearEmojiCache() - Clear cached emojis');
+    console.log('   enableEmojiCacheBypass() - Always generate fresh');
+    console.log('   disableEmojiCacheBypass() - Use cache when available');
+    console.log('   forceEmojiVariation() - Force different emojis each reload');
+    console.log('   disableEmojiVariation() - Consistent theme-based emojis');
+    console.log('   debugCurrentTheme() - Show current theme data');
+
     // Initialize inventory container (hidden by default)
     this.setupInventoryContainer();
 

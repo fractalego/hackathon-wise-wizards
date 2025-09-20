@@ -217,24 +217,43 @@ export class MCPConnector {
   }
 
   async generateThemeEmojis(theme: string): Promise<any> {
-    // Check emoji cache first
-    if (this.emojiCache.has(theme)) {
-      console.log('Cache HIT: Using cached emojis for theme:', theme);
+    console.log('🎨 generateThemeEmojis called with theme:', theme);
+
+    // For development: add random element to force variation
+    const isDevelopment = window.location.hostname === 'localhost';
+    const forceVariation = localStorage.getItem('force_emoji_variation') === 'true';
+
+    if (isDevelopment || forceVariation) {
+      // Add random element to theme to force different responses
+      const randomSeed = Math.floor(Math.random() * 1000);
+      theme = `${theme} (variant ${randomSeed})`;
+      console.log('🎲 Development mode: Using variant theme:', theme);
+    }
+
+    // Check emoji cache first (but only if we want to use cache)
+    if (this.emojiCache.has(theme) && !forceVariation) {
+      console.log('⚡ Cache HIT: Using cached emojis for theme:', theme);
       return this.emojiCache.get(theme)!;
     }
 
-    // Check localStorage cache
+    // Check localStorage cache (but add a flag to bypass for testing)
     const cacheKey = `emoji_theme_${theme.replace(/\s+/g, '_')}`;
-    try {
-      const cachedEmojis = localStorage.getItem(cacheKey);
-      if (cachedEmojis) {
-        const parsedEmojis = JSON.parse(cachedEmojis);
-        this.emojiCache.set(theme, parsedEmojis);
-        console.log('Cache HIT: Using cached emojis from localStorage for theme:', theme);
-        return parsedEmojis;
+    const bypassCache = localStorage.getItem('bypass_emoji_cache') === 'true' || forceVariation;
+
+    if (!bypassCache) {
+      try {
+        const cachedEmojis = localStorage.getItem(cacheKey);
+        if (cachedEmojis) {
+          const parsedEmojis = JSON.parse(cachedEmojis);
+          this.emojiCache.set(theme, parsedEmojis);
+          console.log('💾 Cache HIT: Using cached emojis from localStorage for theme:', theme);
+          return parsedEmojis;
+        }
+      } catch (error) {
+        console.warn('Error reading emoji cache:', error);
       }
-    } catch (error) {
-      console.warn('Error reading emoji cache:', error);
+    } else {
+      console.log('🚫 Cache bypassed for emoji generation');
     }
 
     try {
@@ -296,8 +315,19 @@ export class MCPConnector {
     for (const line of lines) {
       const match = line.match(/^(\w+):\s*(.+)$/);
       if (match) {
-        const [, key, emoji] = match;
-        emojis[key.toLowerCase()] = emoji.trim();
+        const [, key, emojiLine] = match;
+
+        // Extract just the emoji character(s) from the line
+        // This regex finds emoji characters at the start of the text
+        const emojiMatch = emojiLine.match(/^([\u{1F600}-\u{1F64F}]|[\u{1F300}-\u{1F5FF}]|[\u{1F680}-\u{1F6FF}]|[\u{1F1E0}-\u{1F1FF}]|[\u{2600}-\u{26FF}]|[\u{2700}-\u{27BF}]|[\u{1F900}-\u{1F9FF}]|[\u{1F018}-\u{1F270}]|[\u{238C}-\u{2454}]|[\u{20D0}-\u{20FF}])+/u);
+
+        if (emojiMatch) {
+          emojis[key.toLowerCase()] = emojiMatch[1];
+        } else {
+          // Fallback: just take the first character if no emoji found
+          const firstChar = emojiLine.trim().charAt(0);
+          emojis[key.toLowerCase()] = firstChar || '❓';
+        }
       }
     }
 
@@ -306,23 +336,39 @@ export class MCPConnector {
   }
 
   private getFallbackEmojis(theme: string): any {
-    // Theme-based fallback emojis
+    // Enhanced theme-based fallback emojis with more creativity and humor
     const fallbacks: { [key: string]: any } = {
       'physics': {
-        player: '⚛️', enemy1: '🌪️', enemy2: '⚡', treasure: '🔬',
-        wall: '🧱', floor: '⬜', door: '🚪', tree: '🌳', rock: '🪨', water: '💧', flower: '🌸', sand: '🟨'
+        player: '🧑‍🔬', enemy1: '🌀', enemy2: '📉', treasure: '🔬',
+        wall: '⚫', floor: '📐', door: '🚀', tree: '📊', rock: '🪨', water: '🌊', flower: '✨', sand: '⚛️'
       },
       'biology': {
-        player: '🧬', enemy1: '🦠', enemy2: '🐛', treasure: '🧪',
-        wall: '🌿', floor: '🟢', door: '🚪', tree: '🌳', rock: '🪨', water: '💧', flower: '🌸', sand: '🟨'
+        player: '🧬', enemy1: '🦠', enemy2: '🧟', treasure: '🔬',
+        wall: '🌿', floor: '🟢', door: '🧪', tree: '🌳', rock: '🦴', water: '💧', flower: '🌸', sand: '🧫'
       },
       'chemistry': {
-        player: '⚗️', enemy1: '💥', enemy2: '🧪', treasure: '💎',
-        wall: '🧱', floor: '⬜', door: '🚪', tree: '🌳', rock: '🪨', water: '💧', flower: '🌸', sand: '🟨'
+        player: '⚗️', enemy1: '💥', enemy2: '☠️', treasure: '💎',
+        wall: '🧱', floor: '🟫', door: '🚪', tree: '🌡️', rock: '⚗️', water: '🧪', flower: '💫', sand: '⚛️'
+      },
+      'programming': {
+        player: '👨‍💻', enemy1: '🐛', enemy2: '💥', treasure: '💾',
+        wall: '▪️', floor: '⬜', door: '🖥️', tree: '📁', rock: '🖥️', water: '🌐', flower: '✅', sand: '0️⃣'
+      },
+      'mathematics': {
+        player: '🧮', enemy1: '❓', enemy2: '💔', treasure: '📐',
+        wall: '▪️', floor: '⬜', door: '∞', tree: '📊', rock: '🔢', water: '〰️', flower: '✨', sand: '·'
+      },
+      'history': {
+        player: '🏛️', enemy1: '⏳', enemy2: '📜', treasure: '👑',
+        wall: '🧱', floor: '🏺', door: '🚪', tree: '🗿', rock: '🪨', water: '🌊', flower: '🌸', sand: '⏳'
+      },
+      'literature': {
+        player: '📚', enemy1: '❓', enemy2: '💭', treasure: '💎',
+        wall: '📖', floor: '📄', door: '🚪', tree: '✍️', rock: '📜', water: '💭', flower: '🌸', sand: '.'
       },
       'default': {
-        player: '🧙‍♂️', enemy1: '👹', enemy2: '🐉', treasure: '💰',
-        wall: '🧱', floor: '⬜', door: '🚪', tree: '🌳', rock: '🪨', water: '💧', flower: '🌸', sand: '🟨'
+        player: '🧙‍♂️', enemy1: '🤯', enemy2: '😵‍💫', treasure: '🧠',
+        wall: '🧱', floor: '⬜', door: '🚪', tree: '🌳', rock: '🪨', water: '💧', flower: '💡', sand: '🟨'
       }
     };
 
@@ -355,6 +401,32 @@ export class MCPConnector {
     }
 
     console.log('MCP cache cleared');
+  }
+
+  clearEmojiCache(): void {
+    this.emojiCache.clear();
+
+    // Clear emoji cache from localStorage
+    try {
+      const allKeys = Object.keys(localStorage);
+      const emojiKeys = allKeys.filter(key => key.startsWith('emoji_theme_'));
+      emojiKeys.forEach(key => localStorage.removeItem(key));
+      console.log(`🧹 Cleared ${emojiKeys.length} emoji cache entries`);
+    } catch (error) {
+      console.warn('Error clearing emoji cache:', error);
+    }
+
+    console.log('🎨 Emoji cache cleared - next load will generate fresh emojis');
+  }
+
+  enableEmojiCacheBypass(): void {
+    localStorage.setItem('bypass_emoji_cache', 'true');
+    console.log('🚫 Emoji cache bypass enabled - will always generate fresh emojis');
+  }
+
+  disableEmojiCacheBypass(): void {
+    localStorage.removeItem('bypass_emoji_cache');
+    console.log('⚡ Emoji cache bypass disabled - will use cached emojis when available');
   }
 
   disconnect(): void {

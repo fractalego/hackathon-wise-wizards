@@ -119,20 +119,38 @@ ${webpageContent}`
 
 // Emoji Selection Prompts
 export const EMOJI_PROMPTS = {
-  selectGameEmojis: (theme: string) => `Based on the theme "${theme}", select the most appropriate emojis for a 2D game. Respond with ONLY the following format:
+  selectGameEmojis: (theme: string) => `Based on the theme "${theme}", select creative, thematic, and sometimes humorous emojis for a 2D educational game. Be inventive and match the specific subject matter! Make enemies relate to common challenges or misconceptions in that field. Add personality and comedy where appropriate.
 
-PLAYER: [single emoji representing the main character/hero]
-ENEMY1: [single emoji for first enemy type]
-ENEMY2: [single emoji for second enemy type]
-TREASURE: [single emoji for treasure/collectibles]
-WALL: [single emoji for walls/barriers]
-FLOOR: [single emoji for walkable ground]
-DOOR: [single emoji for doors/portals]
-TREE: [single emoji for trees/obstacles]
-ROCK: [single emoji for rocks/stones]
-WATER: [single emoji for water/liquid]
-FLOWER: [single emoji for decorative elements]
-SAND: [single emoji for sand/desert terrain]
+IMPORTANT: Respond with ONLY single emoji characters, no explanations or descriptions. Format exactly like this:
 
-Choose emojis that best represent the theme while being clearly distinguishable in a game context. Prefer emojis that are visually distinct and work well at small sizes.`
+PLAYER: 🧑‍🔬
+ENEMY1: 🌀
+ENEMY2: 📉
+TREASURE: 🔬
+WALL: ⚫
+FLOOR: 📐
+DOOR: 🚀
+TREE: 📊
+ROCK: 🪨
+WATER: 🌊
+FLOWER: ✨
+SAND: ⚛️
+
+DO NOT include any text explanations, parentheses, or descriptions. Just the emoji character after the colon.
+
+Select emojis that represent:
+PLAYER: [student/learner/scientist in this field]
+ENEMY1: [thematic challenge/confusion/mistake students face]
+ENEMY2: [different thematic obstacle/misconception]
+TREASURE: [valuable knowledge/discovery in this field]
+WALL: [barriers/boundaries that fit the theme]
+FLOOR: [foundation/base knowledge of this subject]
+DOOR: [transitions/gateways to new concepts]
+TREE: [growth/branching knowledge in this field]
+ROCK: [solid principles/unchanging laws]
+WATER: [flow/movement concepts in this area]
+FLOWER: [beautiful discoveries/elegant solutions]
+SAND: [granular details/fine particles]
+
+Be creative, thematic, and humorous while keeping emojis visually distinct. NO TEXT EXPLANATIONS.`
 };
