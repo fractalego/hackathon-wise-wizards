@@ -33,12 +33,18 @@ export class ImageGenerationService {
 
   setMCPSummary(summary: string): void {
     this.mcpSummary = summary;
+    console.log(`ImageGenerationService - MCP theme set to: "${summary}"`);
   }
 
   private getCacheKey(prompt: string, size: string): string {
     // Create a unique cache key based on prompt and size
     const combined = prompt + '_' + size;
-    return `img_cache_${this.createSimpleHash(combined)}`;
+    const hash = this.createSimpleHash(combined);
+    const cacheKey = `img_cache_${hash}`;
+    console.log(`Cache key generated: ${cacheKey}`);
+    console.log(`Prompt (first 100 chars): ${prompt.substring(0, 100)}...`);
+    console.log(`Size: ${size}`);
+    return cacheKey;
   }
 
   private createSimpleHash(input: string): string {
@@ -50,6 +56,47 @@ export class ImageGenerationService {
       hash = hash & hash; // Convert to 32-bit integer
     }
     return Math.abs(hash).toString(36);
+  }
+
+  private hasCachedImages(): boolean {
+    if (!this.useCaching) return false;
+
+    try {
+      // Check if any image cache exists
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith('img_cache_')) {
+          console.log(`Found cached image with key: ${key}`);
+          return true;
+        }
+      }
+      console.log('No cached images found');
+      return false;
+    } catch (error) {
+      console.warn('Error checking cache:', error);
+      return false;
+    }
+  }
+
+  private getAnyCachedImage(): string | null {
+    if (!this.useCaching) return null;
+
+    try {
+      // Get any available cached image
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith('img_cache_')) {
+          const cached = localStorage.getItem(key);
+          if (cached) {
+            console.log(`Using any available cached image from key: ${key}`);
+            return cached;
+          }
+        }
+      }
+    } catch (error) {
+      console.warn('Error reading from cache:', error);
+    }
+    return null;
   }
 
   private getCachedImage(prompt: string, size: string): string | null {
@@ -64,6 +111,8 @@ export class ImageGenerationService {
         return cached;
       } else {
         console.log(`Cache MISS for key: ${cacheKey}, prompt: "${prompt.substring(0, 50)}..."`);
+        // Try to get any cached image instead of generating new
+        return this.getAnyCachedImage();
       }
     } catch (error) {
       console.warn('Error reading from cache:', error);
@@ -541,47 +590,59 @@ export class ImageGenerationService {
     try {
       const fullPrompt = this.createThemePrompt(prompt);
 
-      // Check cache first
+      // Check cache first - prioritize exact match
       const cachedImage = this.getCachedImage(fullPrompt, size);
       if (cachedImage) {
         return cachedImage;
       }
 
-      console.log(`Generating new image with prompt: "${fullPrompt.substring(0, 100)}..."`);
+      // Only generate new images if cache is completely empty
+      if (!this.hasCachedImages()) {
+        console.log(`No cached images found - generating new image with prompt: "${fullPrompt.substring(0, 100)}..."`);
 
-      const response = await fetch(this.baseUrl, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${this.apiKey}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          model: 'dall-e-3',
-          prompt: this.createThemePrompt(prompt),
-          n: 1,
-          size: size,
-          quality: 'standard',
-          response_format: 'url'
-        })
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error('OpenAI API error details:', errorText);
-        throw new Error(`OpenAI API error: ${response.status} ${response.statusText} - ${errorText}`);
-      }
-
-      const data = await response.json();
-
-      if (data.data && data.data.length > 0) {
-        const imageUrl = data.data[0].url;
-        // Save to cache in background
-        this.saveCachedImage(fullPrompt, size, imageUrl).catch(error => {
-          console.warn('Failed to cache image:', error);
+        const response = await fetch(this.baseUrl, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${this.apiKey}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            model: 'dall-e-3',
+            prompt: this.createThemePrompt(prompt),
+            n: 1,
+            size: size,
+            quality: 'standard',
+            response_format: 'url'
+          })
         });
-        return imageUrl;
+
+        if (!response.ok) {
+          const errorText = await response.text();
+          console.error('OpenAI API error details:', errorText);
+          throw new Error(`OpenAI API error: ${response.status} ${response.statusText} - ${errorText}`);
+        }
+
+        const data = await response.json();
+
+        if (data.data && data.data.length > 0) {
+          const imageUrl = data.data[0].url;
+          // Save to cache in background
+          this.saveCachedImage(fullPrompt, size, imageUrl).catch(error => {
+            console.warn('Failed to cache image:', error);
+          });
+          return imageUrl;
+        } else {
+          throw new Error('No image generated');
+        }
       } else {
-        throw new Error('No image generated');
+        // Cache exists but no exact match - return any cached image
+        console.log('Cache exists but no exact match - using any available cached image');
+        const anyImage = this.getAnyCachedImage();
+        if (anyImage) {
+          return anyImage;
+        } else {
+          throw new Error('Cache check failed - no images available');
+        }
       }
     } catch (error) {
       console.error('Error generating image:', error);

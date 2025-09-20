@@ -11,6 +11,7 @@ export default class GameScene extends Phaser.Scene {
   private playerData: Player | null = null;
   private lastSafePosition: Position | null = null;
   private enemies: Map<string, Phaser.GameObjects.Sprite> = new Map();
+  private enemyData: Map<string, { sprite: Phaser.GameObjects.Sprite; type: number; startX: number; startY: number; phase: number }> = new Map();
   private treasures: Map<string, Phaser.GameObjects.Sprite> = new Map();
   private collisionService: CollisionService;
   private mcpConnector: MCPConnector;
@@ -251,7 +252,7 @@ export default class GameScene extends Phaser.Scene {
       color: '#ffffff'
     }).setScrollFactor(0);
 
-    this.showMCPSummary();
+    this.showTileLegendFirst();
   }
 
   private setupPlayer(): void {
@@ -402,12 +403,16 @@ export default class GameScene extends Phaser.Scene {
     }
 
     enemySpawnPoints.forEach((spawnPoint, index) => {
-      const enemyKey = (this.generatedImages?.enemySprites && this.generatedImages.enemySprites[index % this.generatedImages.enemySprites.length])
-        ? `ai_enemy_${index % this.generatedImages.enemySprites.length}`
+      // Determine enemy type - cycle through available types
+      const numEnemyTypes = this.generatedImages?.enemySprites?.length || 2;
+      const enemyTypeIndex = index % numEnemyTypes;
+
+      const enemyKey = (this.generatedImages?.enemySprites && this.generatedImages.enemySprites[enemyTypeIndex])
+        ? `ai_enemy_${enemyTypeIndex}`
         : 'enemy';
 
-      console.log(`Setting up enemy ${index} with key:`, enemyKey);
-      console.log(`Enemy sprite URL:`, this.generatedImages?.enemySprites?.[index % this.generatedImages.enemySprites.length]);
+      console.log(`Setting up enemy ${index} with type ${enemyTypeIndex} and key:`, enemyKey);
+      console.log(`Enemy sprite URL:`, this.generatedImages?.enemySprites?.[enemyTypeIndex]);
       console.log(`Enemy spawn position:`, spawnPoint.position);
 
       const enemy = this.add.sprite(
@@ -420,13 +425,22 @@ export default class GameScene extends Phaser.Scene {
       enemy.setDepth(50); // Tiles are at 1, enemies at 50, player at 100
 
       // Scale AI-generated enemy sprites to 32x32
-      if (this.generatedImages?.enemySprites && this.generatedImages.enemySprites[index % this.generatedImages.enemySprites.length]) {
+      if (this.generatedImages?.enemySprites && this.generatedImages.enemySprites[enemyTypeIndex]) {
         enemy.setDisplaySize(32, 32);
         console.log(`Enemy ${index} sprite scaled to 32x32`);
       }
 
+      // Store enemy data with movement type and starting position
+      this.enemyData.set(spawnPoint.id, {
+        sprite: enemy,
+        type: enemyTypeIndex, // 0 = vertical, 1 = horizontal, 2+ = circular
+        startX: spawnPoint.position.x,
+        startY: spawnPoint.position.y,
+        phase: Math.random() * Math.PI * 2 // Random starting phase for variety
+      });
+
       this.enemies.set(spawnPoint.id, enemy);
-      console.log(`Enemy ${index} created at (${spawnPoint.position.x}, ${spawnPoint.position.y}) with depth 50`);
+      console.log(`Enemy ${index} created at (${spawnPoint.position.x}, ${spawnPoint.position.y}) with movement type ${enemyTypeIndex}`);
     });
   }
 
@@ -477,11 +491,11 @@ export default class GameScene extends Phaser.Scene {
         treasureSprite.setDisplaySize(32, 32);
       }
 
-      // Add scaling animation - pulse between 0.9 and 1.1 scale
+      // Add scaling animation - pulse between 0.99 and 1.01 scale (1% variation)
       this.tweens.add({
         targets: treasureSprite,
-        scaleX: 1.1,
-        scaleY: 1.1,
+        scaleX: 1.01,
+        scaleY: 1.01,
         duration: 1000,
         ease: 'Sine.easeInOut',
         yoyo: true,
@@ -593,15 +607,16 @@ export default class GameScene extends Phaser.Scene {
     const playerY = this.player.y;
     const collisionDistance = 24; // Distance at which collision occurs
 
-    // Check collision with each enemy
-    this.enemies.forEach((enemy, enemyId) => {
+    // Check collision with each enemy using the new enemyData structure
+    this.enemyData.forEach((enemyInfo, enemyId) => {
+      const enemy = enemyInfo.sprite;
       const distance = Math.sqrt(
         Math.pow(enemy.x - playerX, 2) +
         Math.pow(enemy.y - playerY, 2)
       );
 
       if (distance < collisionDistance) {
-        console.log(`Player collided with enemy ${enemyId}! Respawning...`);
+        console.log(`Player collided with enemy ${enemyId} (type ${enemyInfo.type})! Respawning...`);
         this.respawnPlayer();
       }
     });
@@ -685,6 +700,7 @@ export default class GameScene extends Phaser.Scene {
     // Destroy enemy sprites before clearing the map
     this.enemies.forEach(enemy => enemy.destroy());
     this.enemies.clear();
+    this.enemyData.clear();
 
     // Destroy treasure sprites
     this.treasures.forEach(treasure => treasure.destroy());
@@ -773,15 +789,41 @@ export default class GameScene extends Phaser.Scene {
   }
 
   private updateEnemies(delta: number): void {
-    this.enemies.forEach(enemy => {
-      const wobble = Math.sin(Date.now() * 0.003) * 2;
-      enemy.y += wobble * (delta / 1000) * 30;
+    const time = Date.now() * 0.001; // Convert to seconds
+
+    this.enemyData.forEach((enemyInfo, enemyId) => {
+      const { sprite, type, startX, startY, phase } = enemyInfo;
+      const speed = 40; // Base movement speed
+      const amplitude = 48; // How far they move from center
+
+      switch (type) {
+        case 0: // Vertical movement (slime)
+          sprite.x = startX;
+          sprite.y = startY + Math.sin(time * 2 + phase) * amplitude;
+          break;
+
+        case 1: // Horizontal movement (goblin)
+          sprite.x = startX + Math.cos(time * 1.5 + phase) * amplitude;
+          sprite.y = startY;
+          break;
+
+        default: // Circular movement (any additional enemy types)
+          const radius = 32;
+          sprite.x = startX + Math.cos(time + phase) * radius;
+          sprite.y = startY + Math.sin(time + phase) * radius;
+          break;
+      }
     });
   }
 
-  private showMCPSummary(): void {
-    // Show tile legend instead of MCP summary
+  private showTileLegendFirst(): void {
+    // Show tile legend first, then theme popup
     this.createTileLegendPopup();
+  }
+
+  private showThemePopup(): void {
+    // Show theme popup second
+    this.createThemePopup();
   }
 
   private createTileLegendPopup(): void {
@@ -838,6 +880,8 @@ export default class GameScene extends Phaser.Scene {
 
     closeButton.on('pointerdown', () => {
       this.closeSummaryPopup();
+      // Show theme popup after closing tile legend
+      this.showThemePopup();
     });
 
     closeButton.on('pointerover', () => {
@@ -849,6 +893,76 @@ export default class GameScene extends Phaser.Scene {
     });
 
     this.summaryPopup.add([background, titleText, summaryText, closeButton, closeButtonText]);
+
+    const spaceKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
+    spaceKey.once('down', () => {
+      this.closeSummaryPopup();
+      // Show theme popup after closing tile legend
+      this.showThemePopup();
+    });
+  }
+
+  private createThemePopup(): void {
+    // Use actual screen coordinates, not world coordinates
+    const popupWidth = 600;
+    const popupHeight = 300;
+    const popupX = 400;  // Center of 800px width
+    const popupY = 300;  // Center of 600px height
+
+    this.summaryPopup = this.add.container(popupX, popupY);
+    this.summaryPopup.setScrollFactor(0);
+    this.summaryPopup.setDepth(1000);
+
+    const background = this.add.rectangle(0, 0, popupWidth, popupHeight, 0x1a1a2e, 0.95);
+    background.setStrokeStyle(3, 0x4caf50);
+
+    const titleText = this.add.text(0, -popupHeight / 2 + 40, '🌟 Current Theme', {
+      fontSize: '28px',
+      color: '#4caf50',
+      fontStyle: 'bold'
+    }).setOrigin(0.5);
+
+    // Extract just the theme from mcpSummary for display
+    let displayTheme = this.mcpSummary || 'Classical Physics';
+
+    const themeText = this.add.text(0, -20, `"${displayTheme}"`, {
+      fontSize: '24px',
+      color: '#ffffff',
+      fontStyle: 'italic',
+      align: 'center',
+      wordWrap: { width: popupWidth - 60 }
+    }).setOrigin(0.5);
+
+    const infoText = this.add.text(0, 50, 'This theme influences the visual style of\nall generated game assets and environments', {
+      fontSize: '16px',
+      color: '#cccccc',
+      align: 'center',
+      lineSpacing: 4
+    }).setOrigin(0.5);
+
+    const closeButton = this.add.rectangle(0, popupHeight / 2 - 40, 140, 45, 0x4caf50);
+    closeButton.setStrokeStyle(2, 0xffffff);
+    closeButton.setInteractive({ useHandCursor: true });
+
+    const closeButtonText = this.add.text(0, popupHeight / 2 - 40, 'Start Game', {
+      fontSize: '18px',
+      color: '#ffffff',
+      fontStyle: 'bold'
+    }).setOrigin(0.5);
+
+    closeButton.on('pointerdown', () => {
+      this.closeSummaryPopup();
+    });
+
+    closeButton.on('pointerover', () => {
+      closeButton.setFillStyle(0x66bb6a);
+    });
+
+    closeButton.on('pointerout', () => {
+      closeButton.setFillStyle(0x4caf50);
+    });
+
+    this.summaryPopup.add([background, titleText, themeText, infoText, closeButton, closeButtonText]);
 
     const spaceKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
     spaceKey.once('down', () => {

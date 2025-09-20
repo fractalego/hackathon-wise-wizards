@@ -188,14 +188,18 @@ Format your response exactly as shown above with those labels.`;
   async getTheme(): Promise<string> {
     try {
       const fullThemeInfo = await this.getSummary();
+      console.log(`MCPConnector - Full theme info received: "${fullThemeInfo}"`);
 
       // Extract just the THEME part from the structured response
       const themeMatch = fullThemeInfo.match(/THEME:\s*(.+?)(?:\n|$)/i);
       if (themeMatch && themeMatch[1]) {
-        return themeMatch[1].trim();
+        const extractedTheme = themeMatch[1].trim();
+        console.log(`MCPConnector - Extracted theme: "${extractedTheme}"`);
+        return extractedTheme;
       }
 
       // Fallback to classical physics if no theme found
+      console.log('MCPConnector - No theme found, using fallback');
       return "Classical Physics";
     } catch (error) {
       console.error('Failed to get theme:', error);
