@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import LoadingScene from './scenes/LoadingScene';
 import GameScene from './scenes/GameScene';
 
 const config: Phaser.Types.Core.GameConfig = {
@@ -12,7 +13,7 @@ const config: Phaser.Types.Core.GameConfig = {
       debug: false
     }
   },
-  scene: [GameScene],
+  scene: [LoadingScene, GameScene],
   backgroundColor: '#2d2d2d'
 };
 

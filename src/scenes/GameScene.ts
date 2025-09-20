@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { Area, Player, Enemy, Position } from '../models/GameModels';
 import CollisionService from '../services/CollisionService';
 import MCPConnector from '../services/MCPConnector';
+import ImageGenerationService, { GeneratedImages } from '../services/ImageGenerationService';
 
 export default class GameScene extends Phaser.Scene {
   private currentArea: Area | null = null;
@@ -10,18 +11,42 @@ export default class GameScene extends Phaser.Scene {
   private enemies: Map<string, Phaser.GameObjects.Sprite> = new Map();
   private collisionService: CollisionService;
   private mcpConnector: MCPConnector;
+  private imageGenerator: ImageGenerationService;
   private cursors: Phaser.Types.Input.Keyboard.CursorKeys | null = null;
   private backgroundImage: Phaser.GameObjects.Image | null = null;
   private summaryPopup: Phaser.GameObjects.Container | null = null;
+  private generatedImages: GeneratedImages | null = null;
+  private mcpSummary: string = '';
+  private initData: { generatedImages: GeneratedImages | null; mcpSummary: string } | null = null;
 
   constructor() {
     super({ key: 'GameScene' });
     this.collisionService = new CollisionService();
     this.mcpConnector = new MCPConnector();
+    this.imageGenerator = new ImageGenerationService();
+  }
+
+  init(data: { generatedImages: GeneratedImages | null; mcpSummary: string }): void {
+    console.log('GameScene received data:', data);
+    this.initData = data;
+    this.generatedImages = data.generatedImages;
+    this.mcpSummary = data.mcpSummary;
+    console.log('GameScene generatedImages set to:', this.generatedImages);
+
+    if (this.generatedImages) {
+      console.log('Background URL in GameScene:', this.generatedImages.mapBackground);
+      console.log('Player sprite URL in GameScene:', this.generatedImages.playerSprite);
+      console.log('Enemy sprites count:', this.generatedImages.enemySprites.length);
+      console.log('Treasure sprites count:', this.generatedImages.treasureSprites.length);
+    }
   }
 
   preload(): void {
+    // Configure Phaser to handle cross-origin images
+    this.load.crossOrigin = 'anonymous';
+
     this.loadMockAssets();
+    this.loadGeneratedAssets();
   }
 
   private loadMockAssets(): void {
@@ -60,6 +85,7 @@ export default class GameScene extends Phaser.Scene {
 
     this.currentArea = mockArea;
 
+    // Load default fallback assets
     this.load.image('background', mockArea.backgroundUrl);
     this.load.image('collision', mockArea.collisionMapUrl);
     this.load.image('player', 'https://via.placeholder.com/32x32/0000ff/ffffff?text=P');
@@ -67,10 +93,67 @@ export default class GameScene extends Phaser.Scene {
     this.load.image('chest', 'https://via.placeholder.com/32x32/ffff00/ffffff?text=C');
   }
 
+  private loadGeneratedAssets(): void {
+    if (!this.generatedImages) return;
+
+    // Add error handlers for failed image loads
+    this.load.on('loaderror', (file: any) => {
+      console.error(`Failed to load image: ${file.key}`, file.src);
+      console.error('Error type:', file.error);
+    });
+
+    this.load.on('filecomplete', (key: string, type: string, data: any) => {
+      console.log(`Successfully loaded: ${key} (${type})`);
+    });
+
+    // Load the generated images into Phaser
+    if (this.generatedImages.mapBackground) {
+      try {
+        this.load.image('ai_background', this.generatedImages.mapBackground);
+      } catch (error) {
+        console.error('Failed to load AI background:', error);
+      }
+    }
+    if (this.generatedImages.playerSprite) {
+      try {
+        this.load.image('ai_player', this.generatedImages.playerSprite);
+      } catch (error) {
+        console.error('Failed to load AI player sprite:', error);
+      }
+    }
+    if (this.generatedImages.collisionMap) {
+      try {
+        this.load.image('ai_collision', this.generatedImages.collisionMap);
+      } catch (error) {
+        console.error('Failed to load AI collision map:', error);
+      }
+    }
+
+    // Load enemy sprites
+    this.generatedImages.enemySprites.forEach((url, index) => {
+      try {
+        this.load.image(`ai_enemy_${index}`, url);
+      } catch (error) {
+        console.error(`Failed to load AI enemy sprite ${index}:`, error);
+      }
+    });
+
+    // Load treasure sprites
+    this.generatedImages.treasureSprites.forEach((url, index) => {
+      try {
+        this.load.image(`ai_treasure_${index}`, url);
+      } catch (error) {
+        console.error(`Failed to load AI treasure sprite ${index}:`, error);
+      }
+    });
+  }
+
   async create(): Promise<void> {
     if (!this.currentArea) return;
 
-    this.backgroundImage = this.add.image(0, 0, 'background').setOrigin(0, 0);
+    // Use AI-generated background if available, otherwise use default
+    const backgroundKey = (this.generatedImages?.mapBackground) ? 'ai_background' : 'background';
+    this.backgroundImage = this.add.image(0, 0, backgroundKey).setOrigin(0, 0);
 
     await this.collisionService.loadCollisionMap(
       this.currentArea.collisionMapUrl,
@@ -95,6 +178,17 @@ export default class GameScene extends Phaser.Scene {
       fontSize: '14px',
       color: '#ffffff'
     }).setScrollFactor(0);
+
+    // Update collision map if AI-generated version is available
+    if (this.generatedImages?.collisionMap) {
+      await this.collisionService.loadCollisionMap(
+        this.generatedImages.collisionMap,
+        this.currentArea.width,
+        this.currentArea.height
+      ).catch(() => {
+        console.log('Failed to load AI collision map, using default');
+      });
+    }
 
     this.showMCPSummary();
   }
@@ -122,11 +216,24 @@ export default class GameScene extends Phaser.Scene {
       abilities: []
     };
 
+    const playerKey = (this.generatedImages?.playerSprite) ? 'ai_player' : 'player';
+    console.log('Setting up player with key:', playerKey);
+    console.log('Player spawn position:', spawnPoint.position);
+
     this.player = this.add.sprite(
       spawnPoint.position.x,
       spawnPoint.position.y,
-      'player'
+      playerKey
     );
+
+    console.log('Player sprite created:', this.player);
+    console.log('Player position after creation:', this.player.x, this.player.y);
+
+    // Scale AI-generated sprites to 32x32
+    if (this.generatedImages?.playerSprite) {
+      this.player.setDisplaySize(32, 32);
+      console.log('Player sprite scaled to 32x32');
+    }
   }
 
   private setupEnemies(): void {
@@ -134,12 +241,26 @@ export default class GameScene extends Phaser.Scene {
 
     this.currentArea.spawnPoints
       .filter(sp => sp.type === 'enemy')
-      .forEach(spawnPoint => {
+      .forEach((spawnPoint, index) => {
+        const enemyKey = (this.generatedImages?.enemySprites && this.generatedImages.enemySprites[index % this.generatedImages.enemySprites.length])
+          ? `ai_enemy_${index % this.generatedImages.enemySprites.length}`
+          : 'enemy';
+
+        console.log(`Setting up enemy ${index} with key:`, enemyKey);
+        console.log(`Enemy sprite URL:`, this.generatedImages?.enemySprites?.[index % this.generatedImages.enemySprites.length]);
+
         const enemy = this.add.sprite(
           spawnPoint.position.x,
           spawnPoint.position.y,
-          'enemy'
+          enemyKey
         );
+
+        // Scale AI-generated enemy sprites to 32x32
+        if (this.generatedImages?.enemySprites && this.generatedImages.enemySprites[index % this.generatedImages.enemySprites.length]) {
+          enemy.setDisplaySize(32, 32);
+          console.log(`Enemy ${index} sprite scaled to 32x32`);
+        }
+
         this.enemies.set(spawnPoint.id, enemy);
       });
   }
@@ -147,13 +268,21 @@ export default class GameScene extends Phaser.Scene {
   private setupInteractables(): void {
     if (!this.currentArea) return;
 
-    this.currentArea.interactables.forEach(interactable => {
+    this.currentArea.interactables.forEach((interactable, index) => {
       if (interactable.type === 'chest') {
-        this.add.sprite(
+        const treasureKey = (this.generatedImages?.treasureSprites && this.generatedImages.treasureSprites[0])
+          ? `ai_treasure_0`
+          : 'chest';
+        const treasureSprite = this.add.sprite(
           interactable.position.x,
           interactable.position.y,
-          'chest'
+          treasureKey
         );
+
+        // Scale AI-generated treasure sprites to 32x32
+        if (this.generatedImages?.treasureSprites && this.generatedImages.treasureSprites[0]) {
+          treasureSprite.setDisplaySize(32, 32);
+        }
       }
     });
   }
@@ -214,20 +343,18 @@ export default class GameScene extends Phaser.Scene {
     });
   }
 
-  private async showMCPSummary(): Promise<void> {
-    try {
-      const summary = await this.mcpConnector.getSummary();
-      this.createSummaryPopup(summary);
-    } catch (error) {
-      console.error('Failed to get MCP summary:', error);
-      this.createSummaryPopup('Failed to connect to MCP server');
+  private showMCPSummary(): void {
+    if (this.mcpSummary) {
+      this.createSummaryPopup(this.mcpSummary);
+    } else {
+      this.createSummaryPopup('No theme information available');
     }
   }
 
   private createSummaryPopup(text: string): void {
     // Use actual screen coordinates, not world coordinates
     const popupWidth = 500;
-    const popupHeight = 300;
+    const popupHeight = 360;  // Increased height for more lines
     const popupX = 400;  // Center of 800px width
     const popupY = 300;  // Center of 600px height
 
@@ -286,4 +413,5 @@ export default class GameScene extends Phaser.Scene {
       this.summaryPopup = null;
     }
   }
+
 }

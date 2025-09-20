@@ -1,6 +1,8 @@
 const path = require('path');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
 const CopyWebpackPlugin = require('copy-webpack-plugin');
+const webpack = require('webpack');
+require('dotenv').config();
 
 module.exports = {
   entry: './src/main.ts',
@@ -31,6 +33,10 @@ module.exports = {
       patterns: [
         { from: 'public/assets', to: 'assets', noErrorOnMissing: true },
       ],
+    }),
+    new webpack.DefinePlugin({
+      'process.env.OPENAI_TOKEN': JSON.stringify(process.env.OPENAI_TOKEN),
+      'process.env.CACHED': JSON.stringify(process.env.CACHED)
     }),
   ],
   devServer: {
