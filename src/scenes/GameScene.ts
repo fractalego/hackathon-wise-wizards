@@ -88,7 +88,8 @@ export default class GameScene extends Phaser.Scene {
 
     this.cameras.main.setBounds(0, 0, this.currentArea.width, this.currentArea.height);
     this.cameras.main.startFollow(this.player!);
-    this.cameras.main.setZoom(1.5);
+    // Removed zoom to fix UI interaction issues
+    // this.cameras.main.setZoom(1.5);
 
     this.add.text(10, 10, 'Arrow keys to move', {
       fontSize: '14px',
@@ -224,17 +225,15 @@ export default class GameScene extends Phaser.Scene {
   }
 
   private createSummaryPopup(text: string): void {
-    const screenWidth = this.cameras.main.width;
-    const screenHeight = this.cameras.main.height;
+    // Use actual screen coordinates, not world coordinates
     const popupWidth = 500;
     const popupHeight = 300;
-    const popupX = screenWidth / 2;
-    const popupY = screenHeight / 2;
+    const popupX = 400;  // Center of 800px width
+    const popupY = 300;  // Center of 600px height
 
     this.summaryPopup = this.add.container(popupX, popupY);
     this.summaryPopup.setScrollFactor(0);
     this.summaryPopup.setDepth(1000);
-    this.summaryPopup.setScale(1 / this.cameras.main.zoom);
 
     const background = this.add.rectangle(0, 0, popupWidth, popupHeight, 0x000000, 0.9);
     background.setStrokeStyle(2, 0xffffff);
