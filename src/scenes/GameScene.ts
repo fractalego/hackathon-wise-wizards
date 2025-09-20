@@ -13,6 +13,7 @@ export default class GameScene extends Phaser.Scene {
   private enemies: Map<string, Phaser.GameObjects.Sprite> = new Map();
   private enemyData: Map<string, { sprite: Phaser.GameObjects.Sprite; type: number; startX: number; startY: number; phase: number }> = new Map();
   private treasures: Map<string, Phaser.GameObjects.Sprite> = new Map();
+  private inventoryItems: Phaser.GameObjects.Text[] = [];
   private collisionService: CollisionService;
   private mcpConnector: MCPConnector;
   private imageGenerator: ImageGenerationService;
@@ -491,13 +492,10 @@ export default class GameScene extends Phaser.Scene {
         treasureSprite.setDisplaySize(32, 32);
       }
 
-      // Add scaling animation - pulse between 0.99 and 1.01 scale (1% variation)
-      // Start from current scale and animate from there
-      treasureSprite.setScale(1.0); // Set base scale
+      // Add glow animation - alpha pulsing up and down
       this.tweens.add({
         targets: treasureSprite,
-        scaleX: { from: 0.99, to: 1.01 },
-        scaleY: { from: 0.99, to: 1.01 },
+        alpha: { from: 0.7, to: 2.0 },
         duration: 1000,
         ease: 'Sine.easeInOut',
         yoyo: true,
@@ -595,6 +593,9 @@ export default class GameScene extends Phaser.Scene {
 
       // Check for enemy collisions
       this.checkEnemyCollisions();
+
+      // Check for treasure collisions
+      this.checkTreasureCollisions();
     } else {
       this.playerData.state = 'idle';
     }
@@ -622,6 +623,116 @@ export default class GameScene extends Phaser.Scene {
         this.respawnPlayer();
       }
     });
+  }
+
+  private checkTreasureCollisions(): void {
+    if (!this.player || !this.playerData) return;
+
+    const playerX = this.player.x;
+    const playerY = this.player.y;
+    const collisionDistance = 30; // Distance at which treasure collection occurs
+
+    // Check collision with each treasure
+    this.treasures.forEach((treasure, treasureId) => {
+      const distance = Math.sqrt(
+        Math.pow(treasure.x - playerX, 2) +
+        Math.pow(treasure.y - playerY, 2)
+      );
+
+      if (distance < collisionDistance) {
+        console.log(`Player collected treasure ${treasureId}!`);
+        this.collectTreasure(treasureId, treasure);
+      }
+    });
+  }
+
+  private async collectTreasure(treasureId: string, treasureSprite: Phaser.GameObjects.Sprite): Promise<void> {
+    // Remove treasure from map
+    this.treasures.delete(treasureId);
+    treasureSprite.destroy();
+
+    // Extract learning points from MCP summary
+    const learningPoints = this.extractLearningPoints();
+
+    // Create draggable inventory item
+    this.createInventoryItem(learningPoints);
+
+    // Show collection effect
+    const collectText = this.add.text(treasureSprite.x, treasureSprite.y - 30, 'Learning Points Added!', {
+      fontSize: '16px',
+      color: '#00ff00',
+      backgroundColor: '#000000',
+      padding: { x: 10, y: 5 }
+    }).setOrigin(0.5)
+      .setDepth(150);
+
+    // Animate collection text
+    this.tweens.add({
+      targets: collectText,
+      y: collectText.y - 50,
+      alpha: 0,
+      duration: 2000,
+      onComplete: () => collectText.destroy()
+    });
+  }
+
+  private extractLearningPoints(): string {
+    // Get learning points from MCP summary
+    if (this.mcpSummary) {
+      const learningMatch = this.mcpSummary.match(/MOST_RELEVANT_LEARNING_POINTS:\s*(.+?)(?:\n|$)/i);
+      if (learningMatch && learningMatch[1]) {
+        const points = learningMatch[1].trim();
+        // Split by comma and take a random learning point
+        const pointsArray = points.split(',').map(p => p.trim());
+        const randomPoint = pointsArray[Math.floor(Math.random() * pointsArray.length)];
+        return randomPoint;
+      }
+    }
+
+    // Fallback learning points
+    const fallbackPoints = [
+      'Newton\'s First Law',
+      'Conservation of Energy',
+      'Gravitational Force',
+      'Momentum Transfer',
+      'Kinetic Energy'
+    ];
+    return fallbackPoints[Math.floor(Math.random() * fallbackPoints.length)];
+  }
+
+  private createInventoryItem(learningPoint: string): void {
+    // Find next available inventory slot
+    const inventoryX = 10 + (this.inventoryItems.length * 150);
+    const inventoryY = 50;
+
+    // Create draggable text item
+    const inventoryItem = this.add.text(inventoryX, inventoryY, learningPoint, {
+      fontSize: '14px',
+      color: '#ffffff',
+      backgroundColor: '#333333',
+      padding: { x: 10, y: 5 },
+      wordWrap: { width: 130 }
+    }).setOrigin(0)
+      .setDepth(500)
+      .setScrollFactor(0)
+      .setInteractive({ draggable: true, useHandCursor: true });
+
+    // Add drag functionality
+    inventoryItem.on('dragstart', () => {
+      inventoryItem.setTint(0xffff00); // Yellow tint when dragging
+    });
+
+    inventoryItem.on('drag', (pointer: any, dragX: number, dragY: number) => {
+      inventoryItem.x = dragX;
+      inventoryItem.y = dragY;
+    });
+
+    inventoryItem.on('dragend', () => {
+      inventoryItem.clearTint(); // Remove tint when drag ends
+    });
+
+    this.inventoryItems.push(inventoryItem);
+    console.log(`Added learning point to inventory: "${learningPoint}"`);
   }
 
   private respawnPlayer(): void {
