@@ -1,10 +1,4 @@
-export interface GameAssetPrompts {
-  mapBackground: string;
-  playerSprite: string;
-  enemySprites: string[];
-  treasureSprites: string[];
-  collisionMap: string;
-}
+import { GAME_PROMPTS, SINGLE_ASSET_PROMPTS, createThemePrompt } from '../config/prompts';
 
 export interface GeneratedImages {
   mapBackground?: string;
@@ -17,6 +11,8 @@ export interface GeneratedImages {
 export class ImageGenerationService {
   private apiKey: string;
   private baseUrl: string = 'https://api.openai.com/v1/images/generations';
+  private variationUrl: string = 'https://api.openai.com/v1/images/variations';
+  private editUrl: string = 'https://api.openai.com/v1/images/edits';
   private mcpSummary: string = '';
   private useCaching: boolean;
 
@@ -40,14 +36,18 @@ export class ImageGenerationService {
   private getCacheKey(prompt: string, size: string): string {
     // Create a unique cache key based on prompt and size
     const combined = prompt + '_' + size;
-    // Create a simple hash of the prompt
+    return `img_cache_${this.createSimpleHash(combined)}`;
+  }
+
+  private createSimpleHash(input: string): string {
+    // Create a simple hash of the input string
     let hash = 0;
-    for (let i = 0; i < combined.length; i++) {
-      const char = combined.charCodeAt(i);
+    for (let i = 0; i < input.length; i++) {
+      const char = input.charCodeAt(i);
       hash = ((hash << 5) - hash) + char;
       hash = hash & hash; // Convert to 32-bit integer
     }
-    return `img_cache_${Math.abs(hash).toString(36)}`;
+    return Math.abs(hash).toString(36);
   }
 
   private getCachedImage(prompt: string, size: string): string | null {
@@ -115,12 +115,250 @@ export class ImageGenerationService {
     }
   }
 
-  private createThemePrompt(basePrompt: string): string {
-    const themeContext = this.mcpSummary
-      ? `Based on this theme: "${this.mcpSummary.substring(0, 200)}..."`
-      : "In a classical physics-inspired fantasy setting with Newtonian mechanics";
+  private generateMovementHeatmap(width: number = 1024, height: number = 1024): string {
+    // Check cache first
+    const heatmapCacheKey = `heatmap_${width}x${height}`;
+    const cachedHeatmap = this.getCachedImage(heatmapCacheKey, `${width}x${height}`);
 
-    return `${themeContext}. ${basePrompt}. Digital art style, game asset, clean background, high quality, detailed.`;
+    if (cachedHeatmap) {
+      console.log('Loading cached heatmap');
+      return cachedHeatmap;
+    }
+
+    console.log('Generating new heatmap');
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+
+    if (!ctx) {
+      throw new Error('Could not create canvas context');
+    }
+
+    // Fill with white (walkable areas)
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+
+    // Add black obstacles (non-walkable areas)
+    ctx.fillStyle = '#000000';
+
+    // Create a reasonable game layout
+    // Border walls
+    ctx.fillRect(0, 0, width, 50); // Top border
+    ctx.fillRect(0, height - 50, width, 50); // Bottom border
+    ctx.fillRect(0, 0, 50, height); // Left border
+    ctx.fillRect(width - 50, 0, 50, height); // Right border
+
+    // Interior obstacles - trees, rocks, etc.
+    const obstacles = [
+      // Large tree clusters
+      { x: 150, y: 150, w: 120, h: 120 },
+      { x: 700, y: 200, w: 100, h: 100 },
+      { x: 300, y: 600, w: 80, h: 80 },
+      { x: 800, y: 700, w: 90, h: 90 },
+
+      // Rock formations
+      { x: 500, y: 300, w: 60, h: 40 },
+      { x: 200, y: 450, w: 70, h: 50 },
+      { x: 650, y: 500, w: 50, h: 60 },
+
+      // Water/pit obstacles
+      { x: 400, y: 150, w: 100, h: 30 },
+      { x: 150, y: 800, w: 120, h: 40 },
+    ];
+
+    obstacles.forEach(obs => {
+      // Make obstacles slightly rounded
+      ctx.beginPath();
+      ctx.roundRect(obs.x, obs.y, obs.w, obs.h, 10);
+      ctx.fill();
+    });
+
+    // Create central clear path (corridor)
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(450, 100, 100, height - 200);
+    ctx.fillRect(100, 450, width - 200, 100);
+
+    const heatmapDataUrl = canvas.toDataURL('image/png');
+
+    // Save to cache
+    this.saveCachedImage(heatmapCacheKey, `${width}x${height}`, heatmapDataUrl);
+
+    return heatmapDataUrl;
+  }
+
+  private async dataUrlToBlob(dataUrl: string): Promise<Blob> {
+    const response = await fetch(dataUrl);
+    return response.blob();
+  }
+
+  private createTransparencyMask(width: number = 1024, height: number = 1024): string {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+
+    if (!ctx) {
+      throw new Error('Could not create canvas context for mask');
+    }
+
+    // Fill with transparent (black in mask = transparent in result)
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, width, height);
+
+    // Create a circular/oval area in the center where the sprite should be (white = keep)
+    const centerX = width / 2;
+    const centerY = height / 2;
+    const radiusX = width * 0.35; // 35% of width
+    const radiusY = height * 0.35; // 35% of height
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.ellipse(centerX, centerY, radiusX, radiusY, 0, 0, 2 * Math.PI);
+    ctx.fill();
+
+    return canvas.toDataURL('image/png');
+  }
+
+  async refineSprite(originalImageUrl: string, prompt: string): Promise<string> {
+    try {
+      // Check cache first
+      const refineCacheKey = `refined_${this.createSimpleHash(originalImageUrl + prompt)}`;
+      const cachedRefined = this.getCachedImage(refineCacheKey, '1024x1024');
+
+      if (cachedRefined) {
+        console.log('Loading cached refined sprite');
+        return cachedRefined;
+      }
+
+      console.log('Refining sprite with transparent background...');
+
+      // Download the original image
+      const originalResponse = await fetch(originalImageUrl);
+      const originalBlob = await originalResponse.blob();
+
+      // Create transparency mask
+      const maskDataUrl = this.createTransparencyMask();
+      const maskBlob = await this.dataUrlToBlob(maskDataUrl);
+
+      // Use OpenAI edit API to refine the sprite
+      const formData = new FormData();
+      formData.append('image', originalBlob, 'original.png');
+      formData.append('mask', maskBlob, 'mask.png');
+      formData.append('prompt', `${prompt}. Ensure clean transparent background with no artifacts. Center the character/object in the image. Remove any background elements.`);
+      formData.append('n', '1');
+      formData.append('size', '1024x1024');
+
+      const response = await fetch(this.editUrl, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${this.apiKey}`,
+        },
+        body: formData
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('OpenAI Edit API error details:', errorText);
+        throw new Error(`OpenAI Edit API error: ${response.status} ${response.statusText} - ${errorText}`);
+      }
+
+      const data = await response.json();
+
+      if (data.data && data.data.length > 0) {
+        const refinedUrl = data.data[0].url;
+        console.log('OpenAI Edit API SUCCESS - Refined sprite URL:', refinedUrl);
+
+        // Save to cache
+        this.saveCachedImage(refineCacheKey, '1024x1024', refinedUrl);
+
+        return refinedUrl;
+      } else {
+        throw new Error('No refined sprite generated');
+      }
+
+    } catch (error) {
+      console.error('Error refining sprite:', error);
+      // Return original URL if refinement fails
+      return originalImageUrl;
+    }
+  }
+
+  async generateCollisionMapWithLandscape(): Promise<{ heatmap: string; landscape: string }> {
+    try {
+      // Step 1: Generate the movement heatmap
+      console.log('Generating movement heatmap...');
+      const heatmapDataUrl = this.generateMovementHeatmap();
+
+      // Check cache for landscape first (use heatmap as part of cache key)
+      const heatmapHash = this.createSimpleHash(heatmapDataUrl.substring(0, 100));
+      const cacheKey = `variation_${heatmapHash}_${this.mcpSummary.substring(0, 30)}`;
+      const cachedLandscape = this.getCachedImage(cacheKey, '1024x1024');
+
+      if (cachedLandscape) {
+        return {
+          heatmap: heatmapDataUrl,
+          landscape: cachedLandscape
+        };
+      }
+
+      // Step 2: Convert heatmap to blob for upload
+      const heatmapBlob = await this.dataUrlToBlob(heatmapDataUrl);
+
+      // Step 3: Use OpenAI variation API to create landscape
+      console.log('Creating landscape variation using OpenAI variation API...');
+
+      const formData = new FormData();
+      formData.append('image', heatmapBlob, 'heatmap.png');
+      formData.append('n', '1');
+      formData.append('size', '1024x1024');
+
+      const response = await fetch(this.variationUrl, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${this.apiKey}`,
+        },
+        body: formData
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('OpenAI Variation API error details:', errorText);
+        throw new Error(`OpenAI Variation API error: ${response.status} ${response.statusText} - ${errorText}`);
+      }
+
+      const data = await response.json();
+
+      if (data.data && data.data.length > 0) {
+        const landscapeUrl = data.data[0].url;
+        console.log('OpenAI Variation API SUCCESS - Landscape URL:', landscapeUrl);
+
+        // Save landscape to cache
+        this.saveCachedImage(cacheKey, '1024x1024', landscapeUrl);
+
+        console.log('Returning - Heatmap type:', typeof heatmapDataUrl);
+        console.log('Returning - Landscape type:', typeof landscapeUrl);
+
+        return {
+          heatmap: heatmapDataUrl,
+          landscape: landscapeUrl
+        };
+      } else {
+        throw new Error('No landscape generated');
+      }
+
+    } catch (error) {
+      console.error('Error generating collision map with landscape:', error);
+      // Fallback to just the heatmap
+      return {
+        heatmap: this.generateMovementHeatmap(),
+        landscape: this.generateMovementHeatmap() // Use heatmap as fallback
+      };
+    }
+  }
+
+  private createThemePrompt(basePrompt: string): string {
+    return createThemePrompt(basePrompt, this.mcpSummary);
   }
 
   async generateImage(prompt: string, size: '1024x1024' | '1024x1792' | '1792x1024' = '1024x1024'): Promise<string> {
@@ -185,22 +423,22 @@ export class ImageGenerationService {
       // Generate map background
       console.log('Generating map background...');
       results.mapBackground = await this.generateImage(
-        'Top-down view of a mystical forest clearing with ancient trees, stone pathways, and magical elements. Suitable for a 2D game map background, 800x600 dimensions',
+        GAME_PROMPTS.mapBackground,
         '1024x1024'
       );
 
       // Generate player sprite
       console.log('Generating player sprite...');
       results.playerSprite = await this.generateImage(
-        'Top-down view of a heroic character, knight or adventurer, centered, 32x32 pixel art style, transparent background, suitable for game sprite',
+        GAME_PROMPTS.playerSprite,
         '1024x1024'
       );
 
       // Generate enemy sprites
       console.log('Generating enemy sprites...');
       const enemyPrompts = [
-        'Top-down view of a slime creature, gelatinous monster, 32x32 pixel art style, transparent background, suitable for game sprite',
-        'Top-down view of a goblin warrior, small green creature with weapon, 32x32 pixel art style, transparent background, suitable for game sprite'
+        GAME_PROMPTS.enemySprites.slime,
+        GAME_PROMPTS.enemySprites.goblin
       ];
 
       for (const prompt of enemyPrompts) {
@@ -215,9 +453,9 @@ export class ImageGenerationService {
       // Generate treasure sprites
       console.log('Generating treasure sprites...');
       const treasurePrompts = [
-        'Top-down view of a wooden treasure chest, ornate design, 32x32 pixel art style, transparent background, suitable for game sprite',
-        'Top-down view of a magical sword, glowing blade, 32x32 pixel art style, transparent background, suitable for game sprite',
-        'Top-down view of a health potion, red liquid in glass bottle, 32x32 pixel art style, transparent background, suitable for game sprite'
+        GAME_PROMPTS.treasureSprites.chest,
+        GAME_PROMPTS.treasureSprites.sword,
+        GAME_PROMPTS.treasureSprites.potion
       ];
 
       for (const prompt of treasurePrompts) {
@@ -232,7 +470,7 @@ export class ImageGenerationService {
       // Generate collision map
       console.log('Generating collision map...');
       results.collisionMap = await this.generateImage(
-        'Black and white collision map for the forest clearing, white areas are walkable paths, black areas are obstacles like trees and rocks, top-down view, high contrast',
+        GAME_PROMPTS.collisionMap,
         '1024x1024'
       );
 
@@ -251,19 +489,19 @@ export class ImageGenerationService {
 
     switch (type) {
       case 'player':
-        prompt = customPrompt || 'Top-down view of a heroic character, knight or adventurer, centered, 32x32 pixel art style, transparent background';
+        prompt = customPrompt || SINGLE_ASSET_PROMPTS.player;
         size = '1024x1024';
         break;
       case 'enemy':
-        prompt = customPrompt || 'Top-down view of a fantasy monster or creature, 32x32 pixel art style, transparent background';
+        prompt = customPrompt || SINGLE_ASSET_PROMPTS.enemy;
         size = '1024x1024';
         break;
       case 'treasure':
-        prompt = customPrompt || 'Top-down view of a treasure or magical item, 32x32 pixel art style, transparent background';
+        prompt = customPrompt || SINGLE_ASSET_PROMPTS.treasure;
         size = '1024x1024';
         break;
       case 'map':
-        prompt = customPrompt || 'Top-down view of a game world area, fantasy environment, suitable for 2D game background';
+        prompt = customPrompt || SINGLE_ASSET_PROMPTS.map;
         size = '1024x1024';
         break;
     }

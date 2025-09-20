@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import MCPConnector from '../services/MCPConnector';
 import ImageGenerationService, { GeneratedImages } from '../services/ImageGenerationService';
+import { GAME_PROMPTS } from '../config/prompts';
 
 export default class LoadingScene extends Phaser.Scene {
   private mcpConnector: MCPConnector;
@@ -9,7 +10,7 @@ export default class LoadingScene extends Phaser.Scene {
   private progressText: Phaser.GameObjects.Text | null = null;
   private statusText: Phaser.GameObjects.Text | null = null;
   private currentProgress: number = 0;
-  private totalSteps: number = 8; // background, player, 2 enemies, 3 treasures, collision
+  private totalSteps: number = 7; // landscape+collision, player, 2 enemies, 3 treasures
   private generatedImages: GeneratedImages | null = null;
   private mcpSummary: string = '';
 
@@ -112,20 +113,26 @@ export default class LoadingScene extends Phaser.Scene {
         treasureSprites: []
       };
 
-      // Generate map background
-      this.updateStatus('Generating map background...');
+      // Generate collision map with landscape (this will also set the background)
+      this.updateStatus('Generating movement heatmap and landscape...');
       try {
-        results.mapBackground = await this.imageGenerator.generateImage(
-          'Top-down view of a mystical forest clearing with ancient trees, stone pathways, and magical elements. Suitable for a 2D game map background, 800x600 dimensions',
-          '1024x1024'
-        );
-        console.log('Generated background URL:', results.mapBackground);
-        console.log('Background URL type:', typeof results.mapBackground);
-        console.log('Background URL length:', results.mapBackground.length);
+        const mapData = await this.imageGenerator.generateCollisionMapWithLandscape();
+
+        // Use the landscape as the background and heatmap for collision detection
+        results.mapBackground = mapData.landscape;
+        results.collisionMap = mapData.heatmap;
+
+        console.log('Generated landscape URL (background):', mapData.landscape);
+        console.log('Generated heatmap URL (collision):', mapData.heatmap);
+        console.log('Background URL type:', typeof mapData.landscape);
+        console.log('Heatmap URL type:', typeof mapData.heatmap);
+        console.log('Background starts with data:', mapData.landscape.startsWith('data:'));
+        console.log('Heatmap starts with data:', mapData.heatmap.startsWith('data:'));
+
         this.incrementProgress();
-        this.updateStatus('Map background generated');
+        this.updateStatus('Landscape and collision map generated');
       } catch (error) {
-        console.error('Failed to generate map background:', error);
+        console.error('Failed to generate collision map and landscape:', error);
         this.incrementProgress();
       }
 
@@ -134,13 +141,20 @@ export default class LoadingScene extends Phaser.Scene {
       // Generate player sprite
       this.updateStatus('Generating player character...');
       try {
-        results.playerSprite = await this.imageGenerator.generateImage(
-          'Top-down view of a heroic character, knight or adventurer, centered, 32x32 pixel art style, transparent background, suitable for game sprite',
+        const originalPlayerSprite = await this.imageGenerator.generateImage(
+          GAME_PROMPTS.playerSprite,
           '1024x1024'
         );
-        console.log('Generated player URL:', results.playerSprite);
+
+        this.updateStatus('Refining player sprite background...');
+        results.playerSprite = await this.imageGenerator.refineSprite(
+          originalPlayerSprite,
+          GAME_PROMPTS.playerSprite
+        );
+
+        console.log('Generated and refined player URL:', results.playerSprite);
         this.incrementProgress();
-        this.updateStatus('Player character generated');
+        this.updateStatus('Player character generated and refined');
       } catch (error) {
         console.error('Failed to generate player sprite:', error);
         this.incrementProgress();
@@ -150,17 +164,24 @@ export default class LoadingScene extends Phaser.Scene {
 
       // Generate enemy sprites
       const enemyPrompts = [
-        'Top-down view of a slime creature, gelatinous monster, 32x32 pixel art style, transparent background, suitable for game sprite',
-        'Top-down view of a goblin warrior, small green creature with weapon, 32x32 pixel art style, transparent background, suitable for game sprite'
+        GAME_PROMPTS.enemySprites.slime,
+        GAME_PROMPTS.enemySprites.goblin
       ];
 
       for (let i = 0; i < enemyPrompts.length; i++) {
         this.updateStatus(`Generating enemy ${i + 1}/${enemyPrompts.length}...`);
         try {
-          const enemyUrl = await this.imageGenerator.generateImage(enemyPrompts[i], '1024x1024');
-          results.enemySprites.push(enemyUrl);
+          const originalEnemySprite = await this.imageGenerator.generateImage(enemyPrompts[i], '1024x1024');
+
+          this.updateStatus(`Refining enemy ${i + 1} background...`);
+          const refinedEnemySprite = await this.imageGenerator.refineSprite(
+            originalEnemySprite,
+            enemyPrompts[i]
+          );
+
+          results.enemySprites.push(refinedEnemySprite);
           this.incrementProgress();
-          this.updateStatus(`Enemy ${i + 1} generated`);
+          this.updateStatus(`Enemy ${i + 1} generated and refined`);
         } catch (error) {
           console.error(`Failed to generate enemy sprite ${i + 1}:`, error);
           this.incrementProgress();
@@ -170,18 +191,25 @@ export default class LoadingScene extends Phaser.Scene {
 
       // Generate treasure sprites
       const treasurePrompts = [
-        'Top-down view of a wooden treasure chest, ornate design, 32x32 pixel art style, transparent background, suitable for game sprite',
-        'Top-down view of a magical sword, glowing blade, 32x32 pixel art style, transparent background, suitable for game sprite',
-        'Top-down view of a health potion, red liquid in glass bottle, 32x32 pixel art style, transparent background, suitable for game sprite'
+        GAME_PROMPTS.treasureSprites.chest,
+        GAME_PROMPTS.treasureSprites.sword,
+        GAME_PROMPTS.treasureSprites.potion
       ];
 
       for (let i = 0; i < treasurePrompts.length; i++) {
         this.updateStatus(`Generating treasure ${i + 1}/${treasurePrompts.length}...`);
         try {
-          const treasureUrl = await this.imageGenerator.generateImage(treasurePrompts[i], '1024x1024');
-          results.treasureSprites.push(treasureUrl);
+          const originalTreasureSprite = await this.imageGenerator.generateImage(treasurePrompts[i], '1024x1024');
+
+          this.updateStatus(`Refining treasure ${i + 1} background...`);
+          const refinedTreasureSprite = await this.imageGenerator.refineSprite(
+            originalTreasureSprite,
+            treasurePrompts[i]
+          );
+
+          results.treasureSprites.push(refinedTreasureSprite);
           this.incrementProgress();
-          this.updateStatus(`Treasure ${i + 1} generated`);
+          this.updateStatus(`Treasure ${i + 1} generated and refined`);
         } catch (error) {
           console.error(`Failed to generate treasure sprite ${i + 1}:`, error);
           this.incrementProgress();
@@ -189,24 +217,50 @@ export default class LoadingScene extends Phaser.Scene {
         await this.delay(1000); // Increased delay to avoid rate limits
       }
 
-      // Generate collision map
-      this.updateStatus('Generating collision map...');
-      try {
-        results.collisionMap = await this.imageGenerator.generateImage(
-          'Black and white collision map for the forest clearing, white areas are walkable paths, black areas are obstacles like trees and rocks, top-down view, high contrast',
-          '1024x1024'
-        );
-        this.incrementProgress();
-        this.updateStatus('Collision map generated');
-      } catch (error) {
-        console.error('Failed to generate collision map:', error);
-        this.incrementProgress();
-      }
 
       this.generatedImages = results;
       this.updateStatus('All assets generated! Loading game...');
 
       console.log('Final generated images object:', this.generatedImages);
+
+      // Log individual URLs for easy access
+      if (this.generatedImages) {
+        console.log('\n=== GENERATED IMAGE URLS ===');
+        if (this.generatedImages.mapBackground) {
+          console.log('🗺️  Map Background:', this.generatedImages.mapBackground);
+        }
+        if (this.generatedImages.playerSprite) {
+          console.log('🧙  Player Sprite:', this.generatedImages.playerSprite);
+        }
+        this.generatedImages.enemySprites.forEach((url, index) => {
+          console.log(`👹  Enemy ${index + 1}:`, url);
+        });
+        this.generatedImages.treasureSprites.forEach((url, index) => {
+          console.log(`💰  Treasure ${index + 1}:`, url);
+        });
+        if (this.generatedImages.collisionMap) {
+          console.log('⚫  Collision Map:', this.generatedImages.collisionMap);
+        }
+        console.log('=============================\n');
+
+        // Make images accessible from browser console
+        (window as any).gameImages = this.generatedImages;
+
+        // Add helper functions
+        (window as any).openImage = (url: string) => window.open(url, '_blank');
+        (window as any).openAllImages = () => {
+          if (this.generatedImages?.mapBackground) window.open(this.generatedImages.mapBackground, '_blank');
+          if (this.generatedImages?.playerSprite) window.open(this.generatedImages.playerSprite, '_blank');
+          this.generatedImages?.enemySprites.forEach(url => window.open(url, '_blank'));
+          this.generatedImages?.treasureSprites.forEach(url => window.open(url, '_blank'));
+          if (this.generatedImages?.collisionMap) window.open(this.generatedImages.collisionMap, '_blank');
+        };
+
+        console.log('💡 Access images from console:');
+        console.log('   window.gameImages - View all URLs');
+        console.log('   openImage(url) - Open specific image');
+        console.log('   openAllImages() - Open all images in new tabs');
+      }
 
       await this.delay(1000);
 
