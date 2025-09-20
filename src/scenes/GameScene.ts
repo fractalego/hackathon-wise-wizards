@@ -374,8 +374,12 @@ export default class GameScene extends Phaser.Scene {
   private setupEnemies(): void {
     let enemySpawnPoints: any[] = [];
 
+    console.log('Setting up enemies...');
+    console.log('Room layout exists:', !!this.roomLayout);
+    console.log('Room layout spawn points:', this.roomLayout?.spawnPoints);
+
     if (this.roomLayout && this.roomLayout.spawnPoints) {
-      // Use GPT-4o generated enemy spawn points
+      // Use room layout enemy spawn points
       enemySpawnPoints = this.roomLayout.spawnPoints
         .filter(sp => sp.type === 'enemy')
         .map((sp, index) => ({
@@ -383,9 +387,11 @@ export default class GameScene extends Phaser.Scene {
           position: { x: sp.x, y: sp.y },
           type: 'enemy'
         }));
+      console.log(`Found ${enemySpawnPoints.length} enemy spawn points from room layout`);
     } else if (this.currentArea) {
       // Fallback to traditional spawn points
       enemySpawnPoints = this.currentArea.spawnPoints.filter(sp => sp.type === 'enemy');
+      console.log(`Found ${enemySpawnPoints.length} enemy spawn points from current area`);
     }
 
     enemySpawnPoints.forEach((spawnPoint, index) => {
@@ -403,6 +409,9 @@ export default class GameScene extends Phaser.Scene {
         enemyKey
       );
 
+      // Set enemy depth to appear above tiles but below player
+      enemy.setDepth(50); // Tiles are at 1, enemies at 50, player at 100
+
       // Scale AI-generated enemy sprites to 32x32
       if (this.generatedImages?.enemySprites && this.generatedImages.enemySprites[index % this.generatedImages.enemySprites.length]) {
         enemy.setDisplaySize(32, 32);
@@ -410,6 +419,7 @@ export default class GameScene extends Phaser.Scene {
       }
 
       this.enemies.set(spawnPoint.id, enemy);
+      console.log(`Enemy ${index} created at (${spawnPoint.position.x}, ${spawnPoint.position.y}) with depth 50`);
     });
   }
 

@@ -428,6 +428,7 @@ export class ImageGenerationService {
   private generateRoomTiles(width: number, height: number, doors: { side: 'north' | 'south' | 'east' | 'west', position: number }[]): string[][] {
     const tiles: string[][] = [];
 
+    // First, create basic room with walls and doors
     for (let y = 0; y < height; y++) {
       const row: string[] = [];
       for (let x = 0; x < width; x++) {
@@ -444,14 +445,71 @@ export class ImageGenerationService {
 
           row.push(isDoor ? 'D' : '#');
         } else {
-          // Interior - add some obstacles and decorations deterministically
-          if ((x + y) % 13 === 0) row.push('T'); // Trees
-          else if ((x * y) % 17 === 0) row.push('R'); // Rocks
-          else if ((x + y * 2) % 23 === 0) row.push('F'); // Flowers
-          else row.push('.'); // Grass
+          // Start with all walkable tiles
+          row.push('.');
         }
       }
       tiles.push(row);
+    }
+
+    // Now add obstacles ensuring no more than 3 in a row
+    const obstacles = ['T', 'R', 'W']; // Trees, Rocks, Water
+
+    for (let y = 1; y < height - 1; y++) {
+      for (let x = 1; x < width - 1; x++) {
+        // Determine if we should place an obstacle here
+        const shouldPlaceObstacle = ((x + y) % 7 === 0) || ((x * y) % 11 === 0);
+
+        if (shouldPlaceObstacle) {
+          // Check horizontal constraint (no more than 3 obstacles in a row)
+          let horizontalObstacles = 0;
+
+          // Count obstacles to the left
+          for (let i = 1; i <= 3 && x - i >= 1; i++) {
+            const tile = tiles[y][x - i];
+            if (tile === 'T' || tile === 'R' || tile === 'W') {
+              horizontalObstacles++;
+            } else {
+              break;
+            }
+          }
+
+          // If there are already 3 obstacles to the left, skip
+          if (horizontalObstacles >= 3) {
+            continue;
+          }
+
+          // Check vertical constraint
+          let verticalObstacles = 0;
+
+          // Count obstacles above
+          for (let i = 1; i <= 3 && y - i >= 1; i++) {
+            const tile = tiles[y - i][x];
+            if (tile === 'T' || tile === 'R' || tile === 'W') {
+              verticalObstacles++;
+            } else {
+              break;
+            }
+          }
+
+          // If there are already 3 obstacles above, skip
+          if (verticalObstacles >= 3) {
+            continue;
+          }
+
+          // Place obstacle based on position
+          if ((x + y) % 7 === 0) {
+            tiles[y][x] = 'T'; // Tree
+          } else if ((x * y) % 11 === 0) {
+            tiles[y][x] = 'R'; // Rock
+          }
+        }
+
+        // Add decorative elements (flowers) that don't block
+        if ((x + y * 2) % 19 === 0 && tiles[y][x] === '.') {
+          tiles[y][x] = 'F'; // Flowers (walkable)
+        }
+      }
     }
 
     return tiles;
