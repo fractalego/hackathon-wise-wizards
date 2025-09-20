@@ -310,6 +310,7 @@ export class MCPConnector {
 
   private parseEmojiResponse(response: string, theme: string): any {
     const emojis: any = {};
+    const emojiExplanations: any = {};
     const lines = response.split('\n');
 
     for (const line of lines) {
@@ -323,15 +324,45 @@ export class MCPConnector {
 
         if (emojiMatch) {
           emojis[key.toLowerCase()] = emojiMatch[1];
+
+          // Extract explanation if present - look for text after the emoji
+          // Remove the emoji from the line to get just the explanation part
+          const remainingText = emojiLine.replace(emojiMatch[1], '').trim();
+
+          if (remainingText) {
+            // Clean up the explanation text
+            let explanation = remainingText;
+
+            // Handle parentheses format: (explanation)
+            const parenMatch = explanation.match(/^\((.+)\)$/);
+            if (parenMatch) {
+              explanation = parenMatch[1];
+            }
+
+            // Store explanation if it's meaningful
+            if (explanation && explanation.length > 1) {
+              emojiExplanations[key.toLowerCase()] = explanation;
+            }
+          }
         } else {
           // Fallback: just take the first character if no emoji found
           const firstChar = emojiLine.trim().charAt(0);
           emojis[key.toLowerCase()] = firstChar || '❓';
+
+          // Try to extract explanation from fallback
+          const restOfLine = emojiLine.trim().substring(1).trim();
+          if (restOfLine) {
+            emojiExplanations[key.toLowerCase()] = restOfLine.replace(/^\(|\)$/g, '');
+          }
         }
       }
     }
 
+    // Store explanations in the emojis object
+    emojis._explanations = emojiExplanations;
+
     console.log('Parsed emojis for theme', theme, ':', emojis);
+    console.log('GPT explanations:', emojiExplanations);
     return emojis;
   }
 

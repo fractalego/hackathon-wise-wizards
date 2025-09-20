@@ -1356,8 +1356,8 @@ export default class GameScene extends Phaser.Scene {
 
   private createTileLegendPopup(): void {
     // Use actual screen coordinates, not world coordinates
-    const popupWidth = 500;
-    const popupHeight = 360;  // Increased height for more lines
+    const popupWidth = 600;
+    const popupHeight = 400;  // Increased height for more lines
     const popupX = 400;  // Center of 800px width
     const popupY = 300;  // Center of 600px height
 
@@ -1368,40 +1368,61 @@ export default class GameScene extends Phaser.Scene {
     const background = this.add.rectangle(0, 0, popupWidth, popupHeight, 0x000000, 0.9);
     background.setStrokeStyle(2, 0xffffff);
 
-    const titleText = this.add.text(0, -popupHeight / 2 + 30, 'Tile Legend', {
+    const titleText = this.add.text(0, -popupHeight / 2 + 30, 'Current Game Elements', {
       fontSize: '24px',
       color: '#ffffff',
       fontStyle: 'bold'
     }).setOrigin(0.5);
 
-    // Create tile legend text
-    const legendItems = [
-      '🟩 Grass (.) - Walkable ground',
-      '🌳 Tree (T) - Blocks movement',
-      '🪨 Rock (R) - Blocks movement',
-      '💧 Water (W) - Blocks movement',
-      '🧱 Wall (#) - Room boundaries',
-      '🚪 Door (D) - Room transitions',
-      '🌸 Flowers (F) - Decorative, walkable',
-      '🟫 Dirt (+) - Walkable path',
-      '⬜ Stone (=) - Walkable floor',
-      '🟨 Sand (s) - Walkable terrain'
-    ];
+    // Create legend using actual theme emojis
+    const legendItems = [];
+
+    if (this.themeEmojis) {
+      const explanations = this.themeEmojis._explanations || {};
+
+      // Game elements with GPT explanations
+      legendItems.push(`${this.themeEmojis.player || '🧙‍♂️'} Player - ${explanations.player || 'You! Navigate and learn'}`);
+      legendItems.push(`${this.themeEmojis.enemy1 || '👹'} Enemy 1 - ${explanations.enemy1 || 'Avoid these challenges'}`);
+      legendItems.push(`${this.themeEmojis.enemy2 || '🐉'} Enemy 2 - ${explanations.enemy2 || 'Different obstacles'}`);
+      legendItems.push(`${this.themeEmojis.treasure || '💰'} Treasure - ${explanations.treasure || 'Collect for learning points'}`);
+      legendItems.push(`🧙‍♂️ Wizard - Answer questions to earn medals`);
+
+      legendItems.push(''); // Empty line for spacing
+
+      // Terrain elements with GPT explanations
+      legendItems.push(`${this.themeEmojis.wall || '🧱'} Wall (#) - ${explanations.wall || 'Room boundaries'}`);
+      legendItems.push(`${this.themeEmojis.floor || '⬜'} Floor (.) - ${explanations.floor || 'Basic walkable ground'}`);
+      legendItems.push(`${this.themeEmojis.door || '🚪'} Door (D) - ${explanations.door || 'Room transitions'}`);
+      legendItems.push(`${this.themeEmojis.tree || '🌳'} Tree (T) - ${explanations.tree || 'Blocks movement'}`);
+      legendItems.push(`${this.themeEmojis.rock || '🪨'} Rock (R) - ${explanations.rock || 'Solid obstacles'}`);
+      legendItems.push(`${this.themeEmojis.water || '💧'} Water (W) - ${explanations.water || 'Liquid barriers'}`);
+      legendItems.push(`${this.themeEmojis.flower || '🌸'} Flower (F) - ${explanations.flower || 'Decorative, walkable'}`);
+      legendItems.push(`${this.themeEmojis.sand || '🟨'} Sand (s) - ${explanations.sand || 'Special terrain'}`);
+    } else {
+      // Fallback if emojis not loaded yet
+      legendItems.push('🧙‍♂️ Player - You! Navigate and learn');
+      legendItems.push('👹 Enemies - Avoid these challenges');
+      legendItems.push('💰 Treasures - Collect for learning points');
+      legendItems.push('🧙‍♂️ Wizards - Answer questions to earn medals');
+      legendItems.push('🧱 Walls - Room boundaries');
+      legendItems.push('⬜ Floor - Walkable ground');
+    }
 
     const legendText = legendItems.join('\n');
 
-    const summaryText = this.add.text(0, 0, legendText, {
-      fontSize: '16px',
+    const summaryText = this.add.text(0, -20, legendText, {
+      fontSize: '14px',
       color: '#ffffff',
-      lineSpacing: 8,
-      align: 'left'
+      lineSpacing: 6,
+      align: 'left',
+      wordWrap: { width: popupWidth - 40 }
     }).setOrigin(0.5);
 
     const closeButton = this.add.rectangle(0, popupHeight / 2 - 40, 120, 40, 0x4444ff);
     closeButton.setStrokeStyle(2, 0xffffff);
     closeButton.setInteractive({ useHandCursor: true });
 
-    const closeButtonText = this.add.text(0, popupHeight / 2 - 40, 'Close', {
+    const closeButtonText = this.add.text(0, popupHeight / 2 - 40, 'Continue', {
       fontSize: '18px',
       color: '#ffffff'
     }).setOrigin(0.5);
