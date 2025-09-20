@@ -350,10 +350,12 @@ export class ImageGenerationService {
       );
 
       return {
+        id: 'room1',
         width: 20,
         height: 15,
         tiles: tiles,
-        spawnPoints: spawnPoints
+        spawnPoints: spawnPoints,
+        doors: []
       };
 
     } catch (error) {
@@ -377,10 +379,12 @@ export class ImageGenerationService {
       ];
 
       return {
+        id: 'default_room',
         width: 20,
         height: 15,
         tiles: defaultRoom,
-        spawnPoints: defaultSpawnPoints
+        spawnPoints: defaultSpawnPoints,
+        doors: []
       };
     }
   }

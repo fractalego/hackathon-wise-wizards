@@ -70,38 +70,23 @@ export class CollisionService {
   private isTileWalkable(x: number, y: number, radius: number = 16): boolean {
     if (!this.tileWalkableMap) return true;
 
-    // Check the tiles around the player position based on radius
-    const tileX = Math.floor(x / this.tileSize);
-    const tileY = Math.floor(y / this.tileSize);
-    const radiusInTiles = Math.ceil(radius / this.tileSize);
+    // Get the primary tile that the player center is on
+    const centerTileX = Math.floor(x / this.tileSize);
+    const centerTileY = Math.floor(y / this.tileSize);
 
-    for (let dy = -radiusInTiles; dy <= radiusInTiles; dy++) {
-      for (let dx = -radiusInTiles; dx <= radiusInTiles; dx++) {
-        const checkTileX = tileX + dx;
-        const checkTileY = tileY + dy;
-
-        // Check if tile coordinates are within bounds
-        if (checkTileY < 0 || checkTileY >= this.tileWalkableMap.length ||
-            checkTileX < 0 || checkTileX >= this.tileWalkableMap[checkTileY].length) {
-          return false; // Out of bounds, not walkable
-        }
-
-        // If any tile in the radius is not walkable, player can't move there
-        if (!this.tileWalkableMap[checkTileY][checkTileX]) {
-          const tileWorldX = checkTileX * this.tileSize;
-          const tileWorldY = checkTileY * this.tileSize;
-          const distance = Math.sqrt(
-            Math.pow(x - (tileWorldX + this.tileSize / 2), 2) +
-            Math.pow(y - (tileWorldY + this.tileSize / 2), 2)
-          );
-
-          if (distance < radius + this.tileSize / 2) {
-            return false;
-          }
-        }
-      }
+    // Check if center tile is out of bounds
+    if (centerTileY < 0 || centerTileY >= this.tileWalkableMap.length ||
+        centerTileX < 0 || centerTileX >= this.tileWalkableMap[centerTileY].length) {
+      return false; // Out of bounds, not walkable
     }
 
+    // Primary check: is the center tile walkable?
+    if (!this.tileWalkableMap[centerTileY][centerTileX]) {
+      return false;
+    }
+
+    // For small radius (typical player movement), be very permissive
+    // Only block if center tile itself is not walkable
     return true;
   }
 

@@ -273,7 +273,7 @@ export default class GameScene extends Phaser.Scene {
       stamina: 100,
       maxStamina: 100,
       speed: 160,
-      hitboxRadius: 12,
+      hitboxRadius: 8,
       state: 'idle',
       facing: 'down',
       inventory: [],
@@ -283,6 +283,16 @@ export default class GameScene extends Phaser.Scene {
     const playerKey = (this.generatedImages?.playerSprite) ? 'ai_player' : 'player';
     console.log('Setting up player with key:', playerKey);
     console.log('Player spawn position:', spawnPosition);
+    console.log('Room layout size:', this.roomLayout ? `${this.roomLayout.width}x${this.roomLayout.height}` : 'none');
+
+    // Test if spawn position is walkable
+    if (this.roomLayout) {
+      const tileX = Math.floor(spawnPosition.x / 32);
+      const tileY = Math.floor(spawnPosition.y / 32);
+      const tileSymbol = this.roomLayout.tiles[tileY]?.[tileX];
+      const tileType = getTileBySymbol(tileSymbol || '.');
+      console.log(`Spawn tile at (${tileX}, ${tileY}): symbol="${tileSymbol}", type="${tileType?.name}", walkable=${tileType?.walkable}`);
+    }
 
     this.player = this.add.sprite(
       spawnPosition.x,
@@ -305,42 +315,50 @@ export default class GameScene extends Phaser.Scene {
       return { x: 100, y: 100 };
     }
 
-    // Look for a grass tile first, then any walkable tile
-    const preferredTiles = ['grass', 'stone_floor', 'dirt_path'];
+    console.log('Finding random walkable spawn position...');
 
-    for (const preferredTile of preferredTiles) {
-      for (let row = 0; row < this.roomLayout.height; row++) {
-        for (let col = 0; col < this.roomLayout.width; col++) {
-          const tileSymbol = this.roomLayout.tiles[row]?.[col];
-          const tileType = getTileBySymbol(tileSymbol || '.');
+    // Collect all walkable tile positions
+    const walkablePositions: Position[] = [];
 
-          if (tileType?.id === preferredTile && tileType.walkable) {
-            return {
-              x: col * 32 + 16, // Center of tile
-              y: row * 32 + 16
-            };
-          }
-        }
-      }
-    }
-
-    // Fallback: find any walkable tile
-    for (let row = 0; row < this.roomLayout.height; row++) {
-      for (let col = 0; col < this.roomLayout.width; col++) {
+    for (let row = 1; row < this.roomLayout.height - 1; row++) {
+      for (let col = 1; col < this.roomLayout.width - 1; col++) {
         const tileSymbol = this.roomLayout.tiles[row]?.[col];
         const tileType = getTileBySymbol(tileSymbol || '.');
 
         if (tileType?.walkable) {
-          return {
+          const pos = {
             x: col * 32 + 16,
             y: row * 32 + 16
           };
+
+          walkablePositions.push(pos);
         }
       }
     }
 
-    // Last resort fallback
-    return { x: 48, y: 48 };
+    console.log(`Found ${walkablePositions.length} walkable positions`);
+
+    if (walkablePositions.length > 0) {
+      // Pick a random walkable position
+      const randomIndex = Math.floor(Math.random() * walkablePositions.length);
+      const selectedPos = walkablePositions[randomIndex];
+      console.log(`Selected random spawn position: (${selectedPos.x}, ${selectedPos.y}) at tile (${Math.floor(selectedPos.x/32)}, ${Math.floor(selectedPos.y/32)})`);
+      return selectedPos;
+    }
+
+    // Fallback if no walkable positions found
+    console.warn('No walkable positions found, using fallback');
+    return { x: 64, y: 64 };
+  }
+
+  private isPositionSafeForSpawn(position: Position): boolean {
+    // Check if position is safe for spawning (walkable with small radius)
+    try {
+      return this.collisionService.isWalkable(position.x, position.y, 8);
+    } catch (error) {
+      console.warn('Error checking spawn position safety:', error);
+      return true; // Assume safe if check fails
+    }
   }
 
   private setupEnemies(): void {
@@ -439,11 +457,25 @@ export default class GameScene extends Phaser.Scene {
       const newX = this.player.x + velocityX * (delta / 1000);
       const newY = this.player.y + velocityY * (delta / 1000);
 
+      // Debug: Check if current position is walkable
+      const currentWalkable = this.collisionService.isWalkable(this.player.x, this.player.y, this.playerData.hitboxRadius);
+      const targetWalkable = this.collisionService.isWalkable(newX, newY, this.playerData.hitboxRadius);
+
+      if (!currentWalkable) {
+        console.warn(`Player stuck at (${Math.round(this.player.x)}, ${Math.round(this.player.y)}) - current position not walkable!`);
+      }
+
       const validPosition = this.collisionService.getValidPosition(
         { x: this.player.x, y: this.player.y },
         { x: newX, y: newY },
         this.playerData.hitboxRadius
       );
+
+      // Debug log if movement is blocked
+      if ((Math.abs(validPosition.x - newX) > 1 || Math.abs(validPosition.y - newY) > 1) && (velocityX !== 0 || velocityY !== 0)) {
+        console.log(`Movement blocked: wanted (${Math.round(newX)}, ${Math.round(newY)}), got (${Math.round(validPosition.x)}, ${Math.round(validPosition.y)})`);
+        console.log(`Target walkable: ${targetWalkable}`);
+      }
 
       this.player.x = validPosition.x;
       this.player.y = validPosition.y;
