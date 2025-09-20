@@ -14,6 +14,9 @@ export default class GameScene extends Phaser.Scene {
   private enemyData: Map<string, { sprite: Phaser.GameObjects.Sprite; type: number; startX: number; startY: number; phase: number }> = new Map();
   private treasures: Map<string, Phaser.GameObjects.Sprite> = new Map();
   private inventoryItems: Phaser.GameObjects.Text[] = [];
+  private inventoryContainer: Phaser.GameObjects.Container | null = null;
+  private inventoryVisible: boolean = false;
+  private learningPopup: Phaser.GameObjects.Container | null = null;
   private collisionService: CollisionService;
   private mcpConnector: MCPConnector;
   private imageGenerator: ImageGenerationService;
@@ -240,6 +243,15 @@ export default class GameScene extends Phaser.Scene {
     this.setupInteractables();
 
     this.cursors = this.input.keyboard!.createCursorKeys();
+
+    // Set up inventory toggle key
+    const iKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.I);
+    iKey.on('down', () => {
+      this.toggleInventory();
+    });
+
+    // Initialize inventory container (hidden by default)
+    this.setupInventoryContainer();
 
     // Update camera bounds based on room layout or current area
     const mapWidth = this.roomLayout ? this.roomLayout.width * 32 : this.currentArea.width;
@@ -654,13 +666,13 @@ export default class GameScene extends Phaser.Scene {
     // Extract learning points from MCP summary
     const learningPoints = this.extractLearningPoints();
 
-    // Create draggable inventory item
-    this.createInventoryItem(learningPoints);
+    // Show learning points popup
+    this.showLearningPointsPopup(learningPoints);
 
-    // Show collection effect
-    const collectText = this.add.text(treasureSprite.x, treasureSprite.y - 30, 'Learning Points Added!', {
+    // Show brief collection effect
+    const collectText = this.add.text(treasureSprite.x, treasureSprite.y - 30, 'Treasure Found!', {
       fontSize: '16px',
-      color: '#00ff00',
+      color: '#ffdf00',
       backgroundColor: '#000000',
       padding: { x: 10, y: 5 }
     }).setOrigin(0.5)
@@ -671,7 +683,7 @@ export default class GameScene extends Phaser.Scene {
       targets: collectText,
       y: collectText.y - 50,
       alpha: 0,
-      duration: 2000,
+      duration: 1500,
       onComplete: () => collectText.destroy()
     });
   }
@@ -707,20 +719,151 @@ export default class GameScene extends Phaser.Scene {
     return fallbackPoints[Math.floor(Math.random() * fallbackPoints.length)];
   }
 
-  private createInventoryItem(learningPoint: string): void {
+  private showLearningPointsPopup(learningPoint: string): void {
+    // Close any existing learning popup
+    if (this.learningPopup) {
+      this.learningPopup.destroy();
+    }
+
+    const popupWidth = 400;
+    const popupHeight = 200;
+    const popupX = 400; // Center of screen
+    const popupY = 300;
+
+    this.learningPopup = this.add.container(popupX, popupY);
+    this.learningPopup.setScrollFactor(0);
+    this.learningPopup.setDepth(2000); // Above everything else
+
+    // Background
+    const background = this.add.rectangle(0, 0, popupWidth, popupHeight, 0x1a1a2e, 0.95);
+    background.setStrokeStyle(3, 0xffdf00);
+
+    // Title
+    const titleText = this.add.text(0, -popupHeight / 2 + 30, '📚 Learning Point Discovered!', {
+      fontSize: '20px',
+      color: '#ffdf00',
+      fontStyle: 'bold'
+    }).setOrigin(0.5);
+
+    // Learning point text
+    const pointText = this.add.text(0, -10, `"${learningPoint}"`, {
+      fontSize: '18px',
+      color: '#ffffff',
+      fontStyle: 'italic',
+      align: 'center',
+      wordWrap: { width: popupWidth - 40 }
+    }).setOrigin(0.5);
+
+    // Instructions
+    const instructionText = this.add.text(0, 30, 'Press I to view your inventory', {
+      fontSize: '14px',
+      color: '#cccccc',
+      align: 'center'
+    }).setOrigin(0.5);
+
+    // Close button
+    const closeButton = this.add.rectangle(0, popupHeight / 2 - 30, 100, 35, 0xffdf00);
+    closeButton.setStrokeStyle(2, 0xffffff);
+    closeButton.setInteractive({ useHandCursor: true });
+
+    const closeButtonText = this.add.text(0, popupHeight / 2 - 30, 'Close', {
+      fontSize: '16px',
+      color: '#000000',
+      fontStyle: 'bold'
+    }).setOrigin(0.5);
+
+    closeButton.on('pointerdown', () => {
+      this.closeLearningPopup();
+      // Add to inventory when popup is closed
+      this.addToInventory(learningPoint);
+    });
+
+    closeButton.on('pointerover', () => {
+      closeButton.setFillStyle(0xffef20);
+    });
+
+    closeButton.on('pointerout', () => {
+      closeButton.setFillStyle(0xffdf00);
+    });
+
+    this.learningPopup.add([background, titleText, pointText, instructionText, closeButton, closeButtonText]);
+
+    // Auto-close after 5 seconds
+    this.time.delayedCall(5000, () => {
+      if (this.learningPopup) {
+        this.closeLearningPopup();
+        this.addToInventory(learningPoint);
+      }
+    });
+
+    // Close with space key
+    const spaceKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
+    const closeHandler = () => {
+      this.closeLearningPopup();
+      this.addToInventory(learningPoint);
+      spaceKey.off('down', closeHandler);
+    };
+    spaceKey.on('down', closeHandler);
+  }
+
+  private closeLearningPopup(): void {
+    if (this.learningPopup) {
+      this.learningPopup.destroy();
+      this.learningPopup = null;
+    }
+  }
+
+  private setupInventoryContainer(): void {
+    // Create inventory container (initially hidden)
+    this.inventoryContainer = this.add.container(0, 0);
+    this.inventoryContainer.setScrollFactor(0);
+    this.inventoryContainer.setDepth(1500);
+    this.inventoryContainer.setVisible(false); // Hidden by default
+
+    // Background for inventory
+    const inventoryBg = this.add.rectangle(400, 100, 780, 120, 0x000000, 0.8);
+    inventoryBg.setStrokeStyle(2, 0xffffff);
+
+    // Title
+    const title = this.add.text(400, 50, 'Inventory (Press I to close)', {
+      fontSize: '16px',
+      color: '#ffffff',
+      fontStyle: 'bold'
+    }).setOrigin(0.5);
+
+    this.inventoryContainer.add([inventoryBg, title]);
+  }
+
+  private toggleInventory(): void {
+    if (!this.inventoryContainer) return;
+
+    this.inventoryVisible = !this.inventoryVisible;
+    this.inventoryContainer.setVisible(this.inventoryVisible);
+
+    console.log(`Inventory ${this.inventoryVisible ? 'shown' : 'hidden'}`);
+  }
+
+  private addToInventory(learningPoint: string): void {
+    if (!this.inventoryContainer) return;
+
     // Find next available inventory slot
-    const inventoryX = 10 + (this.inventoryItems.length * 150);
-    const inventoryY = 50;
+    const itemsPerRow = 5;
+    const itemIndex = this.inventoryItems.length;
+    const row = Math.floor(itemIndex / itemsPerRow);
+    const col = itemIndex % itemsPerRow;
+
+    const inventoryX = 50 + (col * 140);
+    const inventoryY = 80 + (row * 40);
 
     // Create draggable text item
     const inventoryItem = this.add.text(inventoryX, inventoryY, learningPoint, {
       fontSize: '14px',
       color: '#ffffff',
       backgroundColor: '#333333',
-      padding: { x: 10, y: 5 },
+      padding: { x: 8, y: 4 },
       wordWrap: { width: 130 }
     }).setOrigin(0)
-      .setDepth(500)
+      .setDepth(1600)
       .setScrollFactor(0)
       .setInteractive({ draggable: true, useHandCursor: true });
 
@@ -738,9 +881,13 @@ export default class GameScene extends Phaser.Scene {
       inventoryItem.clearTint(); // Remove tint when drag ends
     });
 
+    // Add to inventory container and items array
+    this.inventoryContainer.add(inventoryItem);
     this.inventoryItems.push(inventoryItem);
+
     console.log(`Added learning point to inventory: "${learningPoint}"`);
   }
+
 
   private respawnPlayer(): void {
     if (!this.player || !this.playerData || !this.lastSafePosition) return;
