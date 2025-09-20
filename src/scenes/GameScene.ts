@@ -2141,6 +2141,10 @@ export default class GameScene extends Phaser.Scene {
     if (this.currentWizardId) {
       const wizard = this.wizards.get(this.currentWizardId);
       if (wizard) {
+        // IMMEDIATELY remove wizard from collision detection to prevent re-triggering
+        this.wizards.delete(this.currentWizardId);
+        console.log(`Wizard ${this.currentWizardId} removed from collision detection`);
+
         // Create magical disappearance effect
         const disappearText = this.add.text(wizard.x, wizard.y - 40, '✨ Mission Complete ✨', {
           fontSize: '16px',
@@ -2188,10 +2192,7 @@ export default class GameScene extends Phaser.Scene {
           ease: 'Quart.easeIn',
           onComplete: () => {
             wizard.destroy();
-            if (this.currentWizardId) {
-              this.wizards.delete(this.currentWizardId);
-              console.log(`Wizard ${this.currentWizardId} has disappeared!`);
-            }
+            console.log(`Wizard ${this.currentWizardId} sprite destroyed`);
           }
         });
       }
