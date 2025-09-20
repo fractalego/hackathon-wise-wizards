@@ -180,6 +180,7 @@ export default class GameScene extends Phaser.Scene {
         const tileSprite = this.add.sprite(x, y, tileKey);
         tileSprite.setOrigin(0, 0);
         tileSprite.setDisplaySize(32, 32);
+        tileSprite.setDepth(1);  // Tiles are at depth 1, player is at depth 100
 
         this.tileMap.add(tileSprite);
       }
@@ -305,6 +306,9 @@ export default class GameScene extends Phaser.Scene {
       spawnPosition.y,
       playerKey
     );
+
+    // Set player depth to ensure it's above tiles
+    this.player.setDepth(100);
 
     console.log('Player sprite created:', this.player);
     console.log('Player position after creation:', this.player.x, this.player.y);
@@ -534,9 +538,12 @@ export default class GameScene extends Phaser.Scene {
     this.roomLayout = targetRoom;
 
     // Clear existing content
+    // Destroy enemy sprites before clearing the map
+    this.enemies.forEach(enemy => enemy.destroy());
     this.enemies.clear();
+
     if (this.tileMap) {
-      this.tileMap.destroy();
+      this.tileMap.clear(true, true);  // Clear all children and destroy them
     }
 
     // Render new room
@@ -548,6 +555,14 @@ export default class GameScene extends Phaser.Scene {
 
     // Update collision map for new room
     this.updateCollisionForRoom();
+
+    // Make sure player is visible and on top
+    if (this.player) {
+      this.player.setDepth(100);  // Ensure player is above tiles
+      this.player.setVisible(true);
+      this.player.setActive(true);
+      console.log(`Player after transition: visible=${this.player.visible}, active=${this.player.active}, position=(${this.player.x}, ${this.player.y})`);
+    }
   }
 
   private positionPlayerAtDoor(fromRoomId: string): void {
