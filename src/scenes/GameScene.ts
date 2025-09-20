@@ -229,10 +229,11 @@ export default class GameScene extends Phaser.Scene {
     console.log('Player sprite created:', this.player);
     console.log('Player position after creation:', this.player.x, this.player.y);
 
-    // Scale AI-generated sprites to 256x256
+    // Scale AI-generated sprites to 256x256 and make white pixels transparent
     if (this.generatedImages?.playerSprite) {
       this.player.setDisplaySize(256, 256);
-      console.log('Player sprite scaled to 256x256');
+      this.player.setBlendMode(Phaser.BlendModes.MULTIPLY);
+      console.log('Player sprite scaled to 256x256 with transparency');
     }
   }
 
@@ -255,10 +256,11 @@ export default class GameScene extends Phaser.Scene {
           enemyKey
         );
 
-        // Scale AI-generated enemy sprites to 256x256
+        // Scale AI-generated enemy sprites to 256x256 and make white pixels transparent
         if (this.generatedImages?.enemySprites && this.generatedImages.enemySprites[index % this.generatedImages.enemySprites.length]) {
           enemy.setDisplaySize(256, 256);
-          console.log(`Enemy ${index} sprite scaled to 256x256`);
+          enemy.setBlendMode(Phaser.BlendModes.MULTIPLY);
+          console.log(`Enemy ${index} sprite scaled to 256x256 with transparency`);
         }
 
         this.enemies.set(spawnPoint.id, enemy);
@@ -279,9 +281,10 @@ export default class GameScene extends Phaser.Scene {
           treasureKey
         );
 
-        // Scale AI-generated treasure sprites to 256x256
+        // Scale AI-generated treasure sprites to 256x256 and make white pixels transparent
         if (this.generatedImages?.treasureSprites && this.generatedImages.treasureSprites[0]) {
           treasureSprite.setDisplaySize(256, 256);
+          treasureSprite.setBlendMode(Phaser.BlendModes.MULTIPLY);
         }
       }
     });

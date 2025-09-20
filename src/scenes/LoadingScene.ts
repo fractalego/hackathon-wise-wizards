@@ -141,20 +141,13 @@ export default class LoadingScene extends Phaser.Scene {
       // Generate player sprite
       this.updateStatus('Generating player character...');
       try {
-        const originalPlayerSprite = await this.imageGenerator.generateImage(
+        results.playerSprite = await this.imageGenerator.generateImage(
           GAME_PROMPTS.playerSprite,
           '1024x1024'
         );
-
-        this.updateStatus('Refining player sprite background...');
-        results.playerSprite = await this.imageGenerator.refineSprite(
-          originalPlayerSprite,
-          GAME_PROMPTS.playerSprite
-        );
-
-        console.log('Generated and refined player URL:', results.playerSprite);
+        console.log('Generated player URL:', results.playerSprite);
         this.incrementProgress();
-        this.updateStatus('Player character generated and refined');
+        this.updateStatus('Player character generated');
       } catch (error) {
         console.error('Failed to generate player sprite:', error);
         this.incrementProgress();
@@ -171,17 +164,10 @@ export default class LoadingScene extends Phaser.Scene {
       for (let i = 0; i < enemyPrompts.length; i++) {
         this.updateStatus(`Generating enemy ${i + 1}/${enemyPrompts.length}...`);
         try {
-          const originalEnemySprite = await this.imageGenerator.generateImage(enemyPrompts[i], '1024x1024');
-
-          this.updateStatus(`Refining enemy ${i + 1} background...`);
-          const refinedEnemySprite = await this.imageGenerator.refineSprite(
-            originalEnemySprite,
-            enemyPrompts[i]
-          );
-
-          results.enemySprites.push(refinedEnemySprite);
+          const enemyUrl = await this.imageGenerator.generateImage(enemyPrompts[i], '1024x1024');
+          results.enemySprites.push(enemyUrl);
           this.incrementProgress();
-          this.updateStatus(`Enemy ${i + 1} generated and refined`);
+          this.updateStatus(`Enemy ${i + 1} generated`);
         } catch (error) {
           console.error(`Failed to generate enemy sprite ${i + 1}:`, error);
           this.incrementProgress();
@@ -199,17 +185,10 @@ export default class LoadingScene extends Phaser.Scene {
       for (let i = 0; i < treasurePrompts.length; i++) {
         this.updateStatus(`Generating treasure ${i + 1}/${treasurePrompts.length}...`);
         try {
-          const originalTreasureSprite = await this.imageGenerator.generateImage(treasurePrompts[i], '1024x1024');
-
-          this.updateStatus(`Refining treasure ${i + 1} background...`);
-          const refinedTreasureSprite = await this.imageGenerator.refineSprite(
-            originalTreasureSprite,
-            treasurePrompts[i]
-          );
-
-          results.treasureSprites.push(refinedTreasureSprite);
+          const treasureUrl = await this.imageGenerator.generateImage(treasurePrompts[i], '1024x1024');
+          results.treasureSprites.push(treasureUrl);
           this.incrementProgress();
-          this.updateStatus(`Treasure ${i + 1} generated and refined`);
+          this.updateStatus(`Treasure ${i + 1} generated`);
         } catch (error) {
           console.error(`Failed to generate treasure sprite ${i + 1}:`, error);
           this.incrementProgress();

@@ -12,7 +12,6 @@ export class ImageGenerationService {
   private apiKey: string;
   private baseUrl: string = 'https://api.openai.com/v1/images/generations';
   private variationUrl: string = 'https://api.openai.com/v1/images/variations';
-  private editUrl: string = 'https://api.openai.com/v1/images/edits';
   private mcpSummary: string = '';
   private useCaching: boolean;
 
@@ -192,97 +191,6 @@ export class ImageGenerationService {
     return response.blob();
   }
 
-  private createTransparencyMask(width: number = 1024, height: number = 1024): string {
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-
-    if (!ctx) {
-      throw new Error('Could not create canvas context for mask');
-    }
-
-    // Fill with transparent (black in mask = transparent in result)
-    ctx.fillStyle = '#000000';
-    ctx.fillRect(0, 0, width, height);
-
-    // Create a circular/oval area in the center where the sprite should be (white = keep)
-    const centerX = width / 2;
-    const centerY = height / 2;
-    const radiusX = width * 0.35; // 35% of width
-    const radiusY = height * 0.35; // 35% of height
-
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.ellipse(centerX, centerY, radiusX, radiusY, 0, 0, 2 * Math.PI);
-    ctx.fill();
-
-    return canvas.toDataURL('image/png');
-  }
-
-  async refineSprite(originalImageUrl: string, prompt: string): Promise<string> {
-    try {
-      // Check cache first
-      const refineCacheKey = `refined_${this.createSimpleHash(originalImageUrl + prompt)}`;
-      const cachedRefined = this.getCachedImage(refineCacheKey, '1024x1024');
-
-      if (cachedRefined) {
-        console.log('Loading cached refined sprite');
-        return cachedRefined;
-      }
-
-      console.log('Refining sprite with transparent background...');
-
-      // Download the original image
-      const originalResponse = await fetch(originalImageUrl);
-      const originalBlob = await originalResponse.blob();
-
-      // Create transparency mask
-      const maskDataUrl = this.createTransparencyMask();
-      const maskBlob = await this.dataUrlToBlob(maskDataUrl);
-
-      // Use OpenAI edit API to refine the sprite
-      const formData = new FormData();
-      formData.append('image', originalBlob, 'original.png');
-      formData.append('mask', maskBlob, 'mask.png');
-      formData.append('prompt', `${prompt}. Ensure clean transparent background with no artifacts. Center the character/object in the image. Remove any background elements.`);
-      formData.append('n', '1');
-      formData.append('size', '1024x1024');
-
-      const response = await fetch(this.editUrl, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${this.apiKey}`,
-        },
-        body: formData
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error('OpenAI Edit API error details:', errorText);
-        throw new Error(`OpenAI Edit API error: ${response.status} ${response.statusText} - ${errorText}`);
-      }
-
-      const data = await response.json();
-
-      if (data.data && data.data.length > 0) {
-        const refinedUrl = data.data[0].url;
-        console.log('OpenAI Edit API SUCCESS - Refined sprite URL:', refinedUrl);
-
-        // Save to cache
-        this.saveCachedImage(refineCacheKey, '1024x1024', refinedUrl);
-
-        return refinedUrl;
-      } else {
-        throw new Error('No refined sprite generated');
-      }
-
-    } catch (error) {
-      console.error('Error refining sprite:', error);
-      // Return original URL if refinement fails
-      return originalImageUrl;
-    }
-  }
 
   async generateCollisionMapWithLandscape(): Promise<{ heatmap: string; landscape: string }> {
     try {

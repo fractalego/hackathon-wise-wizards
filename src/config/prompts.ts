@@ -16,26 +16,26 @@ export interface GamePrompts {
 export const GAME_PROMPTS: GamePrompts = {
   mapBackground: 'Top-down view of a mystical forest clearing with ancient trees, stone pathways, and magical elements. Suitable for a 2D game map background, 800x600 dimensions',
 
-  playerSprite: 'Top-down view of a heroic character, knight or adventurer, centered, 32x32 pixel art style, transparent background, suitable for game sprite',
+  playerSprite: 'Top-down view of a heroic character, knight or adventurer, centered, 32x32 pixel art style, transparent background, suitable for game sprite, the background MUST BE WHITE',
 
   enemySprites: {
-    slime: 'Top-down view of a slime creature, gelatinous monster, 32x32 pixel art style, transparent background, suitable for game sprite',
-    goblin: 'Top-down view of a goblin warrior, small green creature with weapon, 32x32 pixel art style, transparent background, suitable for game sprite'
+    slime: 'Top-down view of a slime creature, gelatinous monster, 32x32 pixel art style, transparent background, suitable for game sprite, the background MUST BE WHITE',
+    goblin: 'Top-down view of a goblin warrior, small green creature with weapon, 32x32 pixel art style, transparent background, suitable for game sprite, the background MUST BE WHITE'
   },
 
   treasureSprites: {
-    chest: 'Top-down view of a wooden treasure chest, ornate design, 32x32 pixel art style, transparent background, suitable for game sprite',
-    sword: 'Top-down view of a magical sword, glowing blade, 32x32 pixel art style, transparent background, suitable for game sprite',
-    potion: 'Top-down view of a health potion, red liquid in glass bottle, 32x32 pixel art style, transparent background, suitable for game sprite'
+    chest: 'Top-down view of a wooden treasure chest, ornate design, 32x32 pixel art style, transparent background, suitable for game sprite, the background MUST BE WHITE',
+    sword: 'Top-down view of a magical sword, glowing blade, 32x32 pixel art style, transparent background, suitable for game sprite, the background MUST BE WHITE',
+    potion: 'Top-down view of a health potion, red liquid in glass bottle, 32x32 pixel art style, transparent background, suitable for game sprite, the background MUST BE WHITE'
   },
 
   collisionMap: 'Black and white collision map for the forest clearing, white areas are walkable paths, black areas are obstacles like trees and rocks, top-down view, high contrast'
 };
 
 export const SINGLE_ASSET_PROMPTS = {
-  player: 'Top-down view of a heroic character, knight or adventurer, centered, 32x32 pixel art style, transparent background',
-  enemy: 'Top-down view of a fantasy monster or creature, 32x32 pixel art style, transparent background',
-  treasure: 'Top-down view of a treasure or magical item, 32x32 pixel art style, transparent background',
+  player: 'Top-down view of a heroic character, knight or adventurer, centered, 32x32 pixel art style, transparent background, the background MUST BE WHITE',
+  enemy: 'Top-down view of a fantasy monster or creature, 32x32 pixel art style, transparent background, the background MUST BE WHITE',
+  treasure: 'Top-down view of a treasure or magical item, 32x32 pixel art style, transparent background, the background MUST BE WHITE',
   map: 'Top-down view of a game world area, fantasy environment, suitable for 2D game background'
 };
 
