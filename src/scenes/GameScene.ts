@@ -1376,7 +1376,7 @@ export default class GameScene extends Phaser.Scene {
   private createTileLegendPopup(): void {
     // Use actual screen coordinates, not world coordinates
     const popupWidth = 600;
-    const popupHeight = 400;  // Increased height for more lines
+    const popupHeight = 520;  // 30% taller (400 * 1.3 = 520)
     const popupX = 400;  // Center of 800px width
     const popupY = 300;  // Center of 600px height
 
