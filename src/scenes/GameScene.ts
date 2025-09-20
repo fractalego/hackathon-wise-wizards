@@ -250,8 +250,12 @@ export default class GameScene extends Phaser.Scene {
     // Find a suitable spawn position
     let spawnPosition: Position;
 
-    if (this.roomLayout) {
-      // For tile-based maps, find the first walkable tile (preferably grass)
+    if (this.roomLayout && this.roomLayout.spawnPoints) {
+      // For tile-based maps, use GPT-4o generated spawn points
+      const playerSpawn = this.roomLayout.spawnPoints.find(sp => sp.type === 'player');
+      spawnPosition = playerSpawn ? { x: playerSpawn.x, y: playerSpawn.y } : this.findWalkableSpawnPosition();
+    } else if (this.roomLayout) {
+      // Fallback for older room layouts without spawn points
       spawnPosition = this.findWalkableSpawnPosition();
     } else {
       // For traditional maps, use the defined spawn point
@@ -340,32 +344,45 @@ export default class GameScene extends Phaser.Scene {
   }
 
   private setupEnemies(): void {
-    if (!this.currentArea) return;
+    let enemySpawnPoints: any[] = [];
 
-    this.currentArea.spawnPoints
-      .filter(sp => sp.type === 'enemy')
-      .forEach((spawnPoint, index) => {
-        const enemyKey = (this.generatedImages?.enemySprites && this.generatedImages.enemySprites[index % this.generatedImages.enemySprites.length])
-          ? `ai_enemy_${index % this.generatedImages.enemySprites.length}`
-          : 'enemy';
+    if (this.roomLayout && this.roomLayout.spawnPoints) {
+      // Use GPT-4o generated enemy spawn points
+      enemySpawnPoints = this.roomLayout.spawnPoints
+        .filter(sp => sp.type === 'enemy')
+        .map((sp, index) => ({
+          id: `enemy_${index}`,
+          position: { x: sp.x, y: sp.y },
+          type: 'enemy'
+        }));
+    } else if (this.currentArea) {
+      // Fallback to traditional spawn points
+      enemySpawnPoints = this.currentArea.spawnPoints.filter(sp => sp.type === 'enemy');
+    }
 
-        console.log(`Setting up enemy ${index} with key:`, enemyKey);
-        console.log(`Enemy sprite URL:`, this.generatedImages?.enemySprites?.[index % this.generatedImages.enemySprites.length]);
+    enemySpawnPoints.forEach((spawnPoint, index) => {
+      const enemyKey = (this.generatedImages?.enemySprites && this.generatedImages.enemySprites[index % this.generatedImages.enemySprites.length])
+        ? `ai_enemy_${index % this.generatedImages.enemySprites.length}`
+        : 'enemy';
 
-        const enemy = this.add.sprite(
-          spawnPoint.position.x,
-          spawnPoint.position.y,
-          enemyKey
-        );
+      console.log(`Setting up enemy ${index} with key:`, enemyKey);
+      console.log(`Enemy sprite URL:`, this.generatedImages?.enemySprites?.[index % this.generatedImages.enemySprites.length]);
+      console.log(`Enemy spawn position:`, spawnPoint.position);
 
-        // Scale AI-generated enemy sprites to 32x32
-        if (this.generatedImages?.enemySprites && this.generatedImages.enemySprites[index % this.generatedImages.enemySprites.length]) {
-          enemy.setDisplaySize(32, 32);
-          console.log(`Enemy ${index} sprite scaled to 32x32`);
-        }
+      const enemy = this.add.sprite(
+        spawnPoint.position.x,
+        spawnPoint.position.y,
+        enemyKey
+      );
 
-        this.enemies.set(spawnPoint.id, enemy);
-      });
+      // Scale AI-generated enemy sprites to 32x32
+      if (this.generatedImages?.enemySprites && this.generatedImages.enemySprites[index % this.generatedImages.enemySprites.length]) {
+        enemy.setDisplaySize(32, 32);
+        console.log(`Enemy ${index} sprite scaled to 32x32`);
+      }
+
+      this.enemies.set(spawnPoint.id, enemy);
+    });
   }
 
   private setupInteractables(): void {

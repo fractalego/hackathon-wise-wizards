@@ -52,9 +52,13 @@ export const SINGLE_ASSET_PROMPTS = {
   map: 'Top-down view of a game world area, fantasy environment, suitable for 2D game background'
 };
 
-export const ROOM_LAYOUT_PROMPT = `Generate a 20x15 tile-based room layout for a fantasy game. Use only these tile symbols:
+export const ROOM_LAYOUT_PROMPT = `Generate a 20x15 tile-based room layout for a fantasy game. Use these tile symbols:
 
 {{tileSymbols}}
+
+And these entity symbols:
+P = Player spawn point (place 1)
+E = Enemy spawn point (place 2-4 enemies strategically)
 
 Create an interesting room with:
 - Walls around the edges (#)
@@ -62,13 +66,17 @@ Create an interesting room with:
 - Strategic obstacles (T, R, W)
 - A door (D) for entry/exit
 - Some decorative elements (F)
+- One player spawn point (P) in a safe starting area
+- 2-4 enemy spawn points (E) placed strategically around the room
 
 Return ONLY a 20x15 grid of symbols, no explanations. Each row should be exactly 20 characters.
 
 Example format:
 ####################
+#P.................#
+#..T.......R......E#
 #..................#
-#..T.......R.......#
+#........E.........#
 etc.`;
 
 export function createThemePrompt(basePrompt: string, mcpSummary: string): string {

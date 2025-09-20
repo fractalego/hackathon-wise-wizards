@@ -1,5 +1,5 @@
 import { GAME_PROMPTS, SINGLE_ASSET_PROMPTS, TILE_PROMPTS, ROOM_LAYOUT_PROMPT, createThemePrompt } from '../config/prompts';
-import { TILE_TYPES, GeneratedTiles, RoomLayout } from '../config/tiles';
+import { TILE_TYPES, GeneratedTiles, RoomLayout, SpawnPoint } from '../config/tiles';
 
 export interface GeneratedImages {
   mapBackground?: string;
@@ -332,14 +332,28 @@ export class ImageGenerationService {
       const data = await response.json();
       const layoutText = data.choices[0].message.content.trim();
 
-      // Parse the layout into a 2D array
+      // Parse the layout into a 2D array and extract spawn points
       const lines = layoutText.split('\n').filter((line: string) => line.trim().length > 0);
-      const tiles = lines.map((line: string) => line.split(''));
+      const spawnPoints: SpawnPoint[] = [];
+
+      const tiles = lines.map((line: string, row: number) =>
+        line.split('').map((symbol: string, col: number) => {
+          if (symbol === 'P') {
+            spawnPoints.push({ x: col * 32 + 16, y: row * 32 + 16, type: 'player' });
+            return '.'; // Replace with grass
+          } else if (symbol === 'E') {
+            spawnPoints.push({ x: col * 32 + 16, y: row * 32 + 16, type: 'enemy' });
+            return '.'; // Replace with grass
+          }
+          return symbol;
+        })
+      );
 
       return {
         width: 20,
         height: 15,
-        tiles: tiles
+        tiles: tiles,
+        spawnPoints: spawnPoints
       };
 
     } catch (error) {
@@ -356,10 +370,17 @@ export class ImageGenerationService {
         })
       );
 
+      const defaultSpawnPoints: SpawnPoint[] = [
+        { x: 2 * 32 + 16, y: 2 * 32 + 16, type: 'player' },
+        { x: 15 * 32 + 16, y: 5 * 32 + 16, type: 'enemy' },
+        { x: 8 * 32 + 16, y: 10 * 32 + 16, type: 'enemy' }
+      ];
+
       return {
         width: 20,
         height: 15,
-        tiles: defaultRoom
+        tiles: defaultRoom,
+        spawnPoints: defaultSpawnPoints
       };
     }
   }
