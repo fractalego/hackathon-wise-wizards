@@ -350,12 +350,12 @@ export class ImageGenerationService {
     // Create deterministic room connections
     const rooms: RoomLayout[] = [];
 
-    // Room 1: Starting room with door to the south
+    // Room 1: Forest theme - Starting room with door to the south
     const room1: RoomLayout = {
       id: 'room1',
       width: 20,
       height: 15,
-      tiles: this.generateRoomTiles(20, 15, [{ side: 'south', position: 10 }]),
+      tiles: this.generateRoomTiles(20, 15, [{ side: 'south', position: 10 }], 'forest'),
       spawnPoints: [
         { x: 3 * 32 + 16, y: 3 * 32 + 16, type: 'enemy' },
         { x: 16 * 32 + 16, y: 5 * 32 + 16, type: 'enemy' }
@@ -363,7 +363,7 @@ export class ImageGenerationService {
       doors: [{ x: 10, y: 14, direction: 'south', targetRoomId: 'room2' }]
     };
 
-    // Room 2: Connected to room1 (north) and room3 (east)
+    // Room 2: Dungeon theme - Connected to room1 (north) and room3 (east)
     const room2: RoomLayout = {
       id: 'room2',
       width: 20,
@@ -371,7 +371,7 @@ export class ImageGenerationService {
       tiles: this.generateRoomTiles(20, 15, [
         { side: 'north', position: 10 },
         { side: 'east', position: 7 }
-      ]),
+      ], 'dungeon'),
       spawnPoints: [
         { x: 5 * 32 + 16, y: 8 * 32 + 16, type: 'enemy' },
         { x: 14 * 32 + 16, y: 11 * 32 + 16, type: 'enemy' },
@@ -383,7 +383,7 @@ export class ImageGenerationService {
       ]
     };
 
-    // Room 3: Connected to room2 (west) and room4 (south)
+    // Room 3: Beach theme - Connected to room2 (west) and room4 (south)
     const room3: RoomLayout = {
       id: 'room3',
       width: 20,
@@ -391,7 +391,7 @@ export class ImageGenerationService {
       tiles: this.generateRoomTiles(20, 15, [
         { side: 'west', position: 7 },
         { side: 'south', position: 12 }
-      ]),
+      ], 'beach'),
       spawnPoints: [
         { x: 6 * 32 + 16, y: 6 * 32 + 16, type: 'enemy' },
         { x: 15 * 32 + 16, y: 9 * 32 + 16, type: 'enemy' }
@@ -402,12 +402,12 @@ export class ImageGenerationService {
       ]
     };
 
-    // Room 4: Final room connected to room3 (north)
+    // Room 4: Stone castle theme - Final room connected to room3 (north)
     const room4: RoomLayout = {
       id: 'room4',
       width: 20,
       height: 15,
-      tiles: this.generateRoomTiles(20, 15, [{ side: 'north', position: 12 }]),
+      tiles: this.generateRoomTiles(20, 15, [{ side: 'north', position: 12 }], 'stone'),
       spawnPoints: [
         { x: 4 * 32 + 16, y: 4 * 32 + 16, type: 'enemy' },
         { x: 10 * 32 + 16, y: 8 * 32 + 16, type: 'enemy' },
@@ -425,8 +425,34 @@ export class ImageGenerationService {
     };
   }
 
-  private generateRoomTiles(width: number, height: number, doors: { side: 'north' | 'south' | 'east' | 'west', position: number }[]): string[][] {
+  private generateRoomTiles(width: number, height: number, doors: { side: 'north' | 'south' | 'east' | 'west', position: number }[], roomStyle: string = 'forest'): string[][] {
     const tiles: string[][] = [];
+
+    // Define room styles with different tile sets
+    const roomStyles: { [key: string]: { floor: string[], obstacles: string[], decoration?: string } } = {
+      forest: {
+        floor: ['.', '.', '.', '.', '.'], // Mostly grass
+        obstacles: ['T', 'T', 'R'], // Trees and rocks
+        decoration: 'F' // Flowers
+      },
+      dungeon: {
+        floor: ['=', '=', '=', '+'], // Stone floor and dirt
+        obstacles: ['R', 'R', 'W'], // Rocks and water puddles
+        decoration: undefined // No decoration in dungeons
+      },
+      beach: {
+        floor: ['s', 's', '.', 's'], // Sand and some grass
+        obstacles: ['R', 'W', 'W'], // Rocks and water
+        decoration: 'F' // Some flowers
+      },
+      stone: {
+        floor: ['=', '=', '+', '='], // Stone and dirt paths
+        obstacles: ['R', 'T', 'R'], // Mostly rocks, some trees
+        decoration: undefined
+      }
+    };
+
+    const style = roomStyles[roomStyle] || roomStyles.forest;
 
     // First, create basic room with walls and doors
     for (let y = 0; y < height; y++) {
@@ -445,16 +471,15 @@ export class ImageGenerationService {
 
           row.push(isDoor ? 'D' : '#');
         } else {
-          // Start with all walkable tiles
-          row.push('.');
+          // Use style-specific floor tiles
+          const floorIndex = (x + y * 3) % style.floor.length;
+          row.push(style.floor[floorIndex]);
         }
       }
       tiles.push(row);
     }
 
     // Now add obstacles ensuring no more than 3 in a row
-    const obstacles = ['T', 'R', 'W']; // Trees, Rocks, Water
-
     for (let y = 1; y < height - 1; y++) {
       for (let x = 1; x < width - 1; x++) {
         // Determine if we should place an obstacle here
@@ -467,7 +492,7 @@ export class ImageGenerationService {
           // Count obstacles to the left
           for (let i = 1; i <= 3 && x - i >= 1; i++) {
             const tile = tiles[y][x - i];
-            if (tile === 'T' || tile === 'R' || tile === 'W') {
+            if (style.obstacles.includes(tile)) {
               horizontalObstacles++;
             } else {
               break;
@@ -485,7 +510,7 @@ export class ImageGenerationService {
           // Count obstacles above
           for (let i = 1; i <= 3 && y - i >= 1; i++) {
             const tile = tiles[y - i][x];
-            if (tile === 'T' || tile === 'R' || tile === 'W') {
+            if (style.obstacles.includes(tile)) {
               verticalObstacles++;
             } else {
               break;
@@ -497,17 +522,14 @@ export class ImageGenerationService {
             continue;
           }
 
-          // Place obstacle based on position
-          if ((x + y) % 7 === 0) {
-            tiles[y][x] = 'T'; // Tree
-          } else if ((x * y) % 11 === 0) {
-            tiles[y][x] = 'R'; // Rock
-          }
+          // Place obstacle from room style
+          const obstacleIndex = (x + y) % style.obstacles.length;
+          tiles[y][x] = style.obstacles[obstacleIndex];
         }
 
-        // Add decorative elements (flowers) that don't block
-        if ((x + y * 2) % 19 === 0 && tiles[y][x] === '.') {
-          tiles[y][x] = 'F'; // Flowers (walkable)
+        // Add decorative elements if style has them
+        if (style.decoration && (x + y * 2) % 19 === 0 && style.floor.includes(tiles[y][x])) {
+          tiles[y][x] = style.decoration;
         }
       }
     }

@@ -16,33 +16,33 @@ export interface GamePrompts {
 export const GAME_PROMPTS: GamePrompts = {
   mapBackground: 'Top-down view of a mystical forest clearing with ancient trees, stone pathways, and magical elements. Suitable for a 2D game map background, 800x600 dimensions',
 
-  playerSprite: 'Top-down view of a heroic character, knight or adventurer, centered, 32x32 pixel art style, transparent background, suitable for game sprite. Not isometric! Just a square tile as seen from above. Full screen.',
+  playerSprite: 'Top-down view of a heroic character, knight or adventurer, centered, 32x32 pixel art style, transparent background, suitable for game sprite.',
 
   enemySprites: {
-    slime: 'Top-down view of a slime creature, gelatinous monster, 32x32 pixel art style, transparent background, suitable for game sprite. Not isometric! Just a square tile as seen from above. Full screen.',
-    goblin: 'Top-down view of a goblin warrior, small green creature with weapon, 32x32 pixel art style, transparent background, suitable for game sprite. Not isometric! Just a square tile as seen from above. Full screen.'
+    slime: 'Top-down view of a slime creature, gelatinous monster, 32x32 pixel art style, transparent background, suitable for game sprite. Seen from above. Full screen.',
+    goblin: 'Top-down view of a goblin warrior, small green creature with weapon, 32x32 pixel art style, transparent background, suitable for game sprite.  Seen from above. Full screen.'
   },
 
   treasureSprites: {
-    chest: 'Top-down view of a wooden treasure chest, ornate design, 32x32 pixel art style, transparent background, suitable for game sprite. Not isometric! Just a square tile as seen from above. Full screen.',
-    sword: 'Top-down view of a magical sword, glowing blade, 32x32 pixel art style, transparent background, suitable for game sprite. Not isometric! Just a square tile as seen from above. Full screen.',
-    potion: 'Top-down view of a health potion, red liquid in glass bottle, 32x32 pixel art style, transparent background, suitable for game sprite. Not isometric! Just a square tile as seen from above. Full screen.'
+    chest: 'Top-down view of a wooden treasure chest, ornate design, 32x32 pixel art style, transparent background, suitable for game sprite. Square tile as seen from above. Full screen.',
+    sword: 'Top-down view of a magical sword, glowing blade, 32x32 pixel art style, transparent background, suitable for game sprite. Square tile as seen from above. Full screen.',
+    potion: 'Top-down view of a health potion, red liquid in glass bottle, 32x32 pixel art style, transparent background, suitable for game sprite. Square tile as seen from above. Full screen.'
   },
 
   collisionMap: 'Black and white collision map for the forest clearing, white areas are walkable paths, black areas are obstacles like trees and rocks, top-down view, high contrast'
 };
 
 export const TILE_PROMPTS = {
-  grass: 'Top-down view of grass tile, green grass texture, 32x32 pixel art style. Not isometric! Just a square tile as seen from above. Full screen.',
-  stone_floor: 'Top-down view of stone floor tile, gray stone texture, 32x32 pixel art style. Not isometric! Just a square tile as seen from above. Full screen.',
-  dirt_path: 'Top-down view of dirt path tile, brown dirt texture, 32x32 pixel art style. Not isometric! Just a square tile as seen from above. Full screen.',
-  tree: 'Top-down view of tree tile, large green tree trunk and canopy, 32x32 pixel art style. Not isometric! Just a square tile as seen from above. Full screen.',
-  rock: 'Top-down view of rock tile, gray boulder or large stone, 32x32 pixel art style. Not isometric! Just a square tile as seen from above. Full screen.',
-  water: 'Top-down view of water tile, blue water surface with small ripples, 32x32 pixel art style. Not isometric! Just a square tile as seen from above. Full screen.',
-  wall_stone: 'Top-down view of stone wall tile, thick gray stone wall, 32x32 pixel art style. Not isometric! Just a square tile as seen from above. Full screen.',
-  door: 'Top-down view of wooden door tile, brown wooden door in wall, 32x32 pixel art style. Not isometric! Just a square tile as seen from above. Full screen.',
-  flower: 'Top-down view of flower patch tile, colorful flowers on grass, 32x32 pixel art style. Not isometric! Just a square tile as seen from above. Full screen.',
-  sand: 'Top-down view of sand tile, yellow sand texture, 32x32 pixel art style. Not isometric! Just a square tile as seen from above. Full screen.'
+  grass: 'Top-down view of grass tile, green grass texture, 32x32 pixel art style. Square tile as seen from above. Full screen.',
+  stone_floor: 'Top-down view of stone floor tile, gray stone texture, 32x32 pixel art style. Square tile as seen from above. Full screen.',
+  dirt_path: 'Top-down view of dirt path tile, brown dirt texture, 32x32 pixel art style. Square tile as seen from above. Full screen.',
+  tree: 'Top-down view of tree tile, large green tree trunk and canopy, 32x32 pixel art style. Square tile as seen from above. Full screen.',
+  rock: 'Top-down view of rock tile, gray boulder or large stone, 32x32 pixel art style. Square tile as seen from above. Full screen.',
+  water: 'Top-down view of water tile, blue water surface with small ripples, 32x32 pixel art style. Square tile as seen from above. Full screen.',
+  wall_stone: 'Top-down view of stone wall tile, thick gray stone wall, 32x32 pixel art style. Square tile as seen from above. Full screen.',
+  door: 'Top-down view of wooden door tile, brown wooden door in wall, 32x32 pixel art style. Square tile as seen from above. Full screen.',
+  flower: 'Top-down view of flower patch tile, colorful flowers on grass, 32x32 pixel art style. Square tile as seen from above. Full screen.',
+  sand: 'Top-down view of sand tile, yellow sand texture, 32x32 pixel art style. Square tile as seen from above. Full screen.'
 };
 
 export const SINGLE_ASSET_PROMPTS = {
