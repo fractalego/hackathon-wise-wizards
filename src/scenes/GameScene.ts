@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { Area, Player, Enemy, Position } from '../models/GameModels';
 import CollisionService from '../services/CollisionService';
+import MCPConnector from '../services/MCPConnector';
 
 export default class GameScene extends Phaser.Scene {
   private currentArea: Area | null = null;
@@ -8,12 +9,15 @@ export default class GameScene extends Phaser.Scene {
   private playerData: Player | null = null;
   private enemies: Map<string, Phaser.GameObjects.Sprite> = new Map();
   private collisionService: CollisionService;
+  private mcpConnector: MCPConnector;
   private cursors: Phaser.Types.Input.Keyboard.CursorKeys | null = null;
   private backgroundImage: Phaser.GameObjects.Image | null = null;
+  private summaryPopup: Phaser.GameObjects.Container | null = null;
 
   constructor() {
     super({ key: 'GameScene' });
     this.collisionService = new CollisionService();
+    this.mcpConnector = new MCPConnector();
   }
 
   preload(): void {
@@ -90,6 +94,8 @@ export default class GameScene extends Phaser.Scene {
       fontSize: '14px',
       color: '#ffffff'
     }).setScrollFactor(0);
+
+    this.showMCPSummary();
   }
 
   private setupPlayer(): void {
@@ -205,5 +211,80 @@ export default class GameScene extends Phaser.Scene {
       const wobble = Math.sin(Date.now() * 0.003) * 2;
       enemy.y += wobble * (delta / 1000) * 30;
     });
+  }
+
+  private async showMCPSummary(): Promise<void> {
+    try {
+      const summary = await this.mcpConnector.getSummary();
+      this.createSummaryPopup(summary);
+    } catch (error) {
+      console.error('Failed to get MCP summary:', error);
+      this.createSummaryPopup('Failed to connect to MCP server');
+    }
+  }
+
+  private createSummaryPopup(text: string): void {
+    const screenWidth = this.cameras.main.width;
+    const screenHeight = this.cameras.main.height;
+    const popupWidth = 500;
+    const popupHeight = 300;
+    const popupX = screenWidth / 2;
+    const popupY = screenHeight / 2;
+
+    this.summaryPopup = this.add.container(popupX, popupY);
+    this.summaryPopup.setScrollFactor(0);
+    this.summaryPopup.setDepth(1000);
+    this.summaryPopup.setScale(1 / this.cameras.main.zoom);
+
+    const background = this.add.rectangle(0, 0, popupWidth, popupHeight, 0x000000, 0.9);
+    background.setStrokeStyle(2, 0xffffff);
+
+    const titleText = this.add.text(0, -popupHeight / 2 + 30, 'MCP Server Summary', {
+      fontSize: '24px',
+      color: '#ffffff',
+      fontStyle: 'bold'
+    }).setOrigin(0.5);
+
+    const summaryText = this.add.text(0, 0, text, {
+      fontSize: '16px',
+      color: '#ffffff',
+      wordWrap: { width: popupWidth - 40 },
+      align: 'center'
+    }).setOrigin(0.5);
+
+    const closeButton = this.add.rectangle(0, popupHeight / 2 - 40, 120, 40, 0x4444ff);
+    closeButton.setStrokeStyle(2, 0xffffff);
+    closeButton.setInteractive({ useHandCursor: true });
+
+    const closeButtonText = this.add.text(0, popupHeight / 2 - 40, 'Close', {
+      fontSize: '18px',
+      color: '#ffffff'
+    }).setOrigin(0.5);
+
+    closeButton.on('pointerdown', () => {
+      this.closeSummaryPopup();
+    });
+
+    closeButton.on('pointerover', () => {
+      closeButton.setFillStyle(0x6666ff);
+    });
+
+    closeButton.on('pointerout', () => {
+      closeButton.setFillStyle(0x4444ff);
+    });
+
+    this.summaryPopup.add([background, titleText, summaryText, closeButton, closeButtonText]);
+
+    const spaceKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
+    spaceKey.once('down', () => {
+      this.closeSummaryPopup();
+    });
+  }
+
+  private closeSummaryPopup(): void {
+    if (this.summaryPopup) {
+      this.summaryPopup.destroy();
+      this.summaryPopup = null;
+    }
   }
 }
