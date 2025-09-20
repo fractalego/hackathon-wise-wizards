@@ -13,10 +13,14 @@ export default class GameScene extends Phaser.Scene {
   private enemies: Map<string, Phaser.GameObjects.Sprite> = new Map();
   private enemyData: Map<string, { sprite: Phaser.GameObjects.Sprite; type: number; startX: number; startY: number; phase: number }> = new Map();
   private treasures: Map<string, Phaser.GameObjects.Sprite> = new Map();
+  private wizards: Map<string, Phaser.GameObjects.Sprite> = new Map();
+  private wizardQuestions: Map<string, { question: string; correctAnswer: string; explanation: string }> = new Map();
   private inventoryItems: Phaser.GameObjects.Text[] = [];
   private inventoryContainer: Phaser.GameObjects.Container | null = null;
   private inventoryVisible: boolean = false;
   private learningPopup: Phaser.GameObjects.Container | null = null;
+  private wizardPopup: Phaser.GameObjects.Container | null = null;
+  private currentWizardId: string | null = null;
   private collisionService: CollisionService;
   private mcpConnector: MCPConnector;
   private imageGenerator: ImageGenerationService;
@@ -240,6 +244,7 @@ export default class GameScene extends Phaser.Scene {
     this.setupPlayer();
     this.setupEnemies();
     this.setupTreasures();
+    this.setupWizards();
     this.setupInteractables();
 
     this.cursors = this.input.keyboard!.createCursorKeys();
@@ -521,6 +526,70 @@ export default class GameScene extends Phaser.Scene {
     console.log(`Placed ${this.treasures.size} treasure chests in room`);
   }
 
+  private async setupWizards(): Promise<void> {
+    if (!this.roomLayout) return;
+
+    // Clear existing wizards
+    this.wizards.forEach(wizard => wizard.destroy());
+    this.wizards.clear();
+    this.wizardQuestions.clear();
+
+    // Find a suitable location for the wizard (walkable floor tile)
+    const floorTiles: Position[] = [];
+
+    for (let row = 1; row < this.roomLayout.height - 1; row++) {
+      for (let col = 1; col < this.roomLayout.width - 1; col++) {
+        const tileSymbol = this.roomLayout.tiles[row]?.[col];
+        // Place wizard on walkable floor tiles
+        if (tileSymbol === '.' || tileSymbol === '+' || tileSymbol === '=' || tileSymbol === 's') {
+          floorTiles.push({
+            x: col * 32 + 16,
+            y: row * 32 + 16
+          });
+        }
+      }
+    }
+
+    if (floorTiles.length === 0) {
+      console.log('No suitable locations for wizard in this room');
+      return;
+    }
+
+    // Place one wizard per room
+    const shuffledTiles = [...floorTiles].sort(() => Math.random() - 0.5);
+    const wizardPosition = shuffledTiles[0];
+    const wizardId = `wizard_${this.currentRoomId}`;
+
+    // Create wizard sprite (use a placeholder for now)
+    const wizardSprite = this.add.sprite(
+      wizardPosition.x,
+      wizardPosition.y,
+      'player' // Using player sprite as placeholder for wizard
+    );
+
+    // Set wizard appearance
+    wizardSprite.setDepth(75); // Between enemies and player
+    wizardSprite.setTint(0x9966ff); // Purple tint to distinguish from player
+    wizardSprite.setDisplaySize(32, 32);
+
+    // Add a magical glow effect
+    this.tweens.add({
+      targets: wizardSprite,
+      alpha: { from: 0.8, to: 1.2 },
+      duration: 2000,
+      ease: 'Sine.easeInOut',
+      yoyo: true,
+      repeat: -1
+    });
+
+    this.wizards.set(wizardId, wizardSprite);
+
+    // Generate question for this wizard
+    await this.generateWizardQuestion(wizardId);
+
+    console.log(`Wizard placed at (${wizardPosition.x}, ${wizardPosition.y}) in room ${this.currentRoomId}`);
+  }
+
   private setupInteractables(): void {
     if (!this.currentArea) return;
 
@@ -608,6 +677,9 @@ export default class GameScene extends Phaser.Scene {
 
       // Check for treasure collisions
       this.checkTreasureCollisions();
+
+      // Check for wizard collisions
+      this.checkWizardCollisions();
     } else {
       this.playerData.state = 'idle';
     }
@@ -654,6 +726,27 @@ export default class GameScene extends Phaser.Scene {
       if (distance < collisionDistance) {
         console.log(`Player collected treasure ${treasureId}!`);
         this.collectTreasure(treasureId, treasure);
+      }
+    });
+  }
+
+  private checkWizardCollisions(): void {
+    if (!this.player || !this.playerData) return;
+
+    const playerX = this.player.x;
+    const playerY = this.player.y;
+    const collisionDistance = 35; // Distance at which wizard interaction occurs
+
+    // Check collision with each wizard
+    this.wizards.forEach((wizard, wizardId) => {
+      const distance = Math.sqrt(
+        Math.pow(wizard.x - playerX, 2) +
+        Math.pow(wizard.y - playerY, 2)
+      );
+
+      if (distance < collisionDistance && !this.wizardPopup) {
+        console.log(`Player approached wizard ${wizardId}!`);
+        this.interactWithWizard(wizardId);
       }
     });
   }
@@ -973,6 +1066,11 @@ export default class GameScene extends Phaser.Scene {
     this.treasures.forEach(treasure => treasure.destroy());
     this.treasures.clear();
 
+    // Destroy wizard sprites
+    this.wizards.forEach(wizard => wizard.destroy());
+    this.wizards.clear();
+    this.wizardQuestions.clear();
+
     if (this.tileMap) {
       this.tileMap.clear(true, true);  // Clear all children and destroy them
     }
@@ -981,6 +1079,7 @@ export default class GameScene extends Phaser.Scene {
     this.renderTileMap();
     this.setupEnemies();
     this.setupTreasures();
+    this.setupWizards();
 
     // Position player at the corresponding door in the new room
     this.positionPlayerAtDoor(previousRoomId);
@@ -1242,6 +1341,313 @@ export default class GameScene extends Phaser.Scene {
       this.summaryPopup.destroy();
       this.summaryPopup = null;
     }
+  }
+
+  private async generateWizardQuestion(wizardId: string): Promise<void> {
+    try {
+      // Get all available learning points from MCP summary
+      let allLearningPoints: string[] = [];
+
+      if (this.mcpSummary) {
+        const learningMatch = this.mcpSummary.match(/MOST_RELEVANT_LEARNING_POINTS:\s*(.+?)(?:\n|$)/i);
+        if (learningMatch && learningMatch[1]) {
+          allLearningPoints = learningMatch[1].split(',').map(p => p.trim());
+        }
+      }
+
+      // Fallback if no learning points found
+      if (allLearningPoints.length === 0) {
+        allLearningPoints = [
+          'Newton\'s First Law',
+          'Conservation of Energy',
+          'Gravitational Force',
+          'Momentum Transfer',
+          'Kinetic Energy'
+        ];
+      }
+
+      // Select a random learning point as the correct answer
+      const correctAnswer = allLearningPoints[Math.floor(Math.random() * allLearningPoints.length)];
+
+      // Generate question using GPT-4
+      const question = await this.generateQuestionWithGPT(correctAnswer, allLearningPoints);
+      const explanation = await this.generateExplanationWithGPT(correctAnswer);
+
+      this.wizardQuestions.set(wizardId, {
+        question,
+        correctAnswer,
+        explanation
+      });
+
+      console.log(`Generated question for wizard ${wizardId}:`, { question, correctAnswer });
+    } catch (error) {
+      console.error('Failed to generate wizard question:', error);
+      // Fallback question
+      const fallbackAnswer = 'Conservation of Energy';
+      this.wizardQuestions.set(wizardId, {
+        question: 'Which principle states that energy cannot be created or destroyed, only transformed?',
+        correctAnswer: fallbackAnswer,
+        explanation: 'The principle of Conservation of Energy is fundamental to understanding how energy transforms between different forms while maintaining the total amount constant.'
+      });
+    }
+  }
+
+  private async generateQuestionWithGPT(correctAnswer: string, allAnswers: string[]): Promise<string> {
+    try {
+      const prompt = `Generate a clear, educational question where "${correctAnswer}" is the correct answer. The question should be appropriate for a learning game and test understanding of the concept. Keep it concise (1-2 sentences). Don't mention the answer in the question.`;
+
+      const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${process.env.OPENAI_TOKEN}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          model: 'gpt-4o-mini',
+          messages: [{
+            role: 'user',
+            content: prompt
+          }],
+          max_tokens: 150,
+          temperature: 0.7
+        })
+      });
+
+      const data = await response.json();
+      return data.choices[0].message.content.trim();
+    } catch (error) {
+      console.error('Failed to generate question with GPT:', error);
+      return `What concept is represented by: ${correctAnswer}?`;
+    }
+  }
+
+  private async generateExplanationWithGPT(correctAnswer: string): Promise<string> {
+    try {
+      // Get the original webpage content from MCP connector
+      const webpageContent = await this.mcpConnector.getSummary();
+
+      const prompt = `Based on the following educational content, provide a detailed explanation of "${correctAnswer}". Use information from the content below to create an educational explanation (2-3 sentences):\n\n${webpageContent}`;
+
+      const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${process.env.OPENAI_TOKEN}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          model: 'gpt-4o-mini',
+          messages: [{
+            role: 'user',
+            content: prompt
+          }],
+          max_tokens: 200,
+          temperature: 0.5
+        })
+      });
+
+      const data = await response.json();
+      return data.choices[0].message.content.trim();
+    } catch (error) {
+      console.error('Failed to generate explanation with GPT:', error);
+      return `${correctAnswer} is an important concept in this field of study.`;
+    }
+  }
+
+  private interactWithWizard(wizardId: string): void {
+    const wizardData = this.wizardQuestions.get(wizardId);
+    if (!wizardData) {
+      console.error(`No question data found for wizard ${wizardId}`);
+      return;
+    }
+
+    this.currentWizardId = wizardId;
+    this.showWizardPopup(wizardData);
+  }
+
+  private showWizardPopup(wizardData: { question: string; correctAnswer: string; explanation: string }): void {
+    if (this.wizardPopup) {
+      this.wizardPopup.destroy();
+    }
+
+    const popupWidth = 600;
+    const popupHeight = 400;
+    const popupX = 400;
+    const popupY = 300;
+
+    this.wizardPopup = this.add.container(popupX, popupY);
+    this.wizardPopup.setScrollFactor(0);
+    this.wizardPopup.setDepth(3000);
+
+    // Background
+    const background = this.add.rectangle(0, 0, popupWidth, popupHeight, 0x2a1a4a, 0.95);
+    background.setStrokeStyle(3, 0x9966ff);
+
+    // Wizard title
+    const titleText = this.add.text(0, -popupHeight / 2 + 30, '🧙‍♂️ Wise Wizard', {
+      fontSize: '24px',
+      color: '#9966ff',
+      fontStyle: 'bold'
+    }).setOrigin(0.5);
+
+    // Question text
+    const questionText = this.add.text(0, -popupHeight / 2 + 80, wizardData.question, {
+      fontSize: '16px',
+      color: '#ffffff',
+      align: 'center',
+      wordWrap: { width: popupWidth - 60 }
+    }).setOrigin(0.5);
+
+    // Instructions
+    const instructionText = this.add.text(0, -popupHeight / 2 + 140, 'Select the correct answer from your inventory:', {
+      fontSize: '14px',
+      color: '#cccccc',
+      align: 'center'
+    }).setOrigin(0.5);
+
+    // Create inventory answer options
+    this.createInventoryAnswerOptions(wizardData);
+
+    // Close button
+    const closeButton = this.add.rectangle(0, popupHeight / 2 - 30, 100, 35, 0x666666);
+    closeButton.setStrokeStyle(2, 0xffffff);
+    closeButton.setInteractive({ useHandCursor: true });
+
+    const closeButtonText = this.add.text(0, popupHeight / 2 - 30, 'Close', {
+      fontSize: '16px',
+      color: '#ffffff'
+    }).setOrigin(0.5);
+
+    closeButton.on('pointerdown', () => {
+      this.closeWizardPopup();
+    });
+
+    this.wizardPopup.add([background, titleText, questionText, instructionText, closeButton, closeButtonText]);
+  }
+
+  private createInventoryAnswerOptions(wizardData: { question: string; correctAnswer: string; explanation: string }): void {
+    if (!this.wizardPopup || this.inventoryItems.length === 0) {
+      // No inventory items available
+      const noItemsText = this.add.text(0, 50, 'You need to collect treasure chests first\nto gather learning points!', {
+        fontSize: '16px',
+        color: '#ffaa00',
+        align: 'center'
+      }).setOrigin(0.5);
+
+      this.wizardPopup!.add(noItemsText);
+      return;
+    }
+
+    // Create clickable versions of inventory items
+    const itemsPerRow = 3;
+    const startY = 20;
+
+    this.inventoryItems.forEach((item, index) => {
+      const row = Math.floor(index / itemsPerRow);
+      const col = index % itemsPerRow;
+
+      const itemX = -200 + (col * 130);
+      const itemY = startY + (row * 40);
+
+      const answerOption = this.add.text(itemX, itemY, item.text, {
+        fontSize: '14px',
+        color: '#ffffff',
+        backgroundColor: '#444444',
+        padding: { x: 8, y: 4 },
+        wordWrap: { width: 120 }
+      }).setOrigin(0.5)
+        .setInteractive({ useHandCursor: true });
+
+      answerOption.on('pointerdown', () => {
+        this.selectWizardAnswer(item.text, wizardData);
+      });
+
+      answerOption.on('pointerover', () => {
+        answerOption.setBackgroundColor('#666666');
+      });
+
+      answerOption.on('pointerout', () => {
+        answerOption.setBackgroundColor('#444444');
+      });
+
+      this.wizardPopup!.add(answerOption);
+    });
+  }
+
+  private selectWizardAnswer(selectedAnswer: string, wizardData: { question: string; correctAnswer: string; explanation: string }): void {
+    const isCorrect = selectedAnswer.toLowerCase().trim() === wizardData.correctAnswer.toLowerCase().trim();
+
+    if (isCorrect) {
+      this.showWizardResult(true, wizardData.explanation);
+    } else {
+      this.showWizardResult(false, `Incorrect. The correct answer is: ${wizardData.correctAnswer}`);
+    }
+  }
+
+  private showWizardResult(isCorrect: boolean, message: string): void {
+    this.closeWizardPopup();
+
+    const resultWidth = 500;
+    const resultHeight = 250;
+    const resultX = 400;
+    const resultY = 300;
+
+    const resultPopup = this.add.container(resultX, resultY);
+    resultPopup.setScrollFactor(0);
+    resultPopup.setDepth(3500);
+
+    // Background
+    const bgColor = isCorrect ? 0x1a4a1a : 0x4a1a1a;
+    const borderColor = isCorrect ? 0x4caf50 : 0xff5555;
+
+    const background = this.add.rectangle(0, 0, resultWidth, resultHeight, bgColor, 0.95);
+    background.setStrokeStyle(3, borderColor);
+
+    // Result title
+    const resultTitle = this.add.text(0, -resultHeight / 2 + 30, isCorrect ? '✅ Correct!' : '❌ Incorrect', {
+      fontSize: '24px',
+      color: isCorrect ? '#4caf50' : '#ff5555',
+      fontStyle: 'bold'
+    }).setOrigin(0.5);
+
+    // Explanation
+    const explanationText = this.add.text(0, -20, message, {
+      fontSize: '16px',
+      color: '#ffffff',
+      align: 'center',
+      wordWrap: { width: resultWidth - 60 }
+    }).setOrigin(0.5);
+
+    // Close button
+    const closeButton = this.add.rectangle(0, resultHeight / 2 - 30, 120, 35, borderColor);
+    closeButton.setStrokeStyle(2, 0xffffff);
+    closeButton.setInteractive({ useHandCursor: true });
+
+    const closeButtonText = this.add.text(0, resultHeight / 2 - 30, 'Continue', {
+      fontSize: '16px',
+      color: '#ffffff',
+      fontStyle: 'bold'
+    }).setOrigin(0.5);
+
+    closeButton.on('pointerdown', () => {
+      resultPopup.destroy();
+    });
+
+    resultPopup.add([background, resultTitle, explanationText, closeButton, closeButtonText]);
+
+    // Auto-close after 8 seconds
+    this.time.delayedCall(8000, () => {
+      if (resultPopup && resultPopup.active) {
+        resultPopup.destroy();
+      }
+    });
+  }
+
+  private closeWizardPopup(): void {
+    if (this.wizardPopup) {
+      this.wizardPopup.destroy();
+      this.wizardPopup = null;
+    }
+    this.currentWizardId = null;
   }
 
 }
