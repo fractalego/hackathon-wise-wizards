@@ -308,6 +308,12 @@ export default class GameScene extends Phaser.Scene {
       this.toggleInventory();
     });
 
+    // Set up ESC key to close popups
+    const escKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.ESC);
+    escKey.on('down', () => {
+      this.handleEscapeKey();
+    });
+
     // Expose emoji debugging functions to console
     (window as any).clearEmojiCache = () => {
       this.mcpConnector.clearEmojiCache();
@@ -2169,6 +2175,35 @@ export default class GameScene extends Phaser.Scene {
         });
       }
     }
+  }
+
+  private handleEscapeKey(): void {
+    // Close popups in order of priority (highest depth first)
+    if (this.wizardPopup) {
+      console.log('ESC: Closing wizard popup');
+      this.closeWizardPopup();
+      return;
+    }
+
+    if (this.learningPopup) {
+      console.log('ESC: Closing learning points popup');
+      this.closeLearningPopup();
+      return;
+    }
+
+    if (this.summaryPopup) {
+      console.log('ESC: Closing summary popup');
+      this.closeSummaryPopup();
+      return;
+    }
+
+    if (this.inventoryVisible) {
+      console.log('ESC: Closing inventory');
+      this.toggleInventory();
+      return;
+    }
+
+    console.log('ESC: No popups to close');
   }
 
 }
