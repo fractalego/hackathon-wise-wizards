@@ -10,7 +10,7 @@ export default class LoadingScene extends Phaser.Scene {
   private progressText: Phaser.GameObjects.Text | null = null;
   private statusText: Phaser.GameObjects.Text | null = null;
   private currentProgress: number = 0;
-  private totalSteps: number = 7; // landscape+collision, player, 2 enemies, 3 treasures
+  private totalSteps: number = 4; // tiles, room layout, player, enemies, treasures
   private generatedImages: GeneratedImages | null = null;
   private mcpSummary: string = '';
 
@@ -113,26 +113,31 @@ export default class LoadingScene extends Phaser.Scene {
         treasureSprites: []
       };
 
-      // Generate background first, then collision map from it
-      this.updateStatus('Generating background and collision map...');
+      // Generate tiles
+      this.updateStatus('Generating tile sprites...');
       try {
-        const mapData = await this.imageGenerator.generateBackgroundWithCollisionMap();
-
-        // Use the generated background and derived collision map
-        results.mapBackground = mapData.background;
-        results.collisionMap = mapData.collisionMap;
-
-        console.log('Generated background URL:', mapData.background);
-        console.log('Generated collision map URL (from background):', mapData.collisionMap);
-        console.log('Background URL type:', typeof mapData.background);
-        console.log('Collision map URL type:', typeof mapData.collisionMap);
-        console.log('Background starts with data:', mapData.background.startsWith('data:'));
-        console.log('Collision map starts with data:', mapData.collisionMap.startsWith('data:'));
-
+        const tiles = await this.imageGenerator.generateTiles();
+        results.tiles = tiles;
+        console.log('Generated tiles:', Object.keys(tiles));
         this.incrementProgress();
-        this.updateStatus('Background and collision map generated');
+        this.updateStatus('Tile sprites generated');
       } catch (error) {
-        console.error('Failed to generate background and collision map:', error);
+        console.error('Failed to generate tiles:', error);
+        this.incrementProgress();
+      }
+
+      await this.delay(1000);
+
+      // Generate room layout with GPT-4o
+      this.updateStatus('Generating room layout...');
+      try {
+        const roomLayout = await this.imageGenerator.generateRoomLayout();
+        results.roomLayout = roomLayout;
+        console.log('Generated room layout:', roomLayout);
+        this.incrementProgress();
+        this.updateStatus('Room layout generated');
+      } catch (error) {
+        console.error('Failed to generate room layout:', error);
         this.incrementProgress();
       }
 

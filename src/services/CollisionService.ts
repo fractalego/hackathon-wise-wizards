@@ -5,6 +5,8 @@ export class CollisionService {
   private collisionContext: CanvasRenderingContext2D;
   private collisionData: ImageData | null = null;
   private scale: number = 1;
+  private tileWalkableMap: boolean[][] | null = null;
+  private tileSize: number = 32;
 
   constructor() {
     this.collisionCanvas = document.createElement('canvas');
@@ -30,7 +32,19 @@ export class CollisionService {
     });
   }
 
+  setTileBasedCollision(walkableMap: boolean[][], tileSize: number): void {
+    this.tileWalkableMap = walkableMap;
+    this.tileSize = tileSize;
+    this.collisionData = null; // Clear image-based collision data
+  }
+
   isWalkable(x: number, y: number, radius: number = 16): boolean {
+    // Use tile-based collision if available
+    if (this.tileWalkableMap) {
+      return this.isTileWalkable(x, y, radius);
+    }
+
+    // Fallback to image-based collision
     if (!this.collisionData) return true;
 
     const mapX = Math.floor(x / this.scale);
@@ -44,6 +58,44 @@ export class CollisionService {
           const checkY = mapY + dy;
 
           if (!this.isPixelWalkable(checkX, checkY)) {
+            return false;
+          }
+        }
+      }
+    }
+
+    return true;
+  }
+
+  private isTileWalkable(x: number, y: number, radius: number = 16): boolean {
+    if (!this.tileWalkableMap) return true;
+
+    // Check the tiles around the player position based on radius
+    const tileX = Math.floor(x / this.tileSize);
+    const tileY = Math.floor(y / this.tileSize);
+    const radiusInTiles = Math.ceil(radius / this.tileSize);
+
+    for (let dy = -radiusInTiles; dy <= radiusInTiles; dy++) {
+      for (let dx = -radiusInTiles; dx <= radiusInTiles; dx++) {
+        const checkTileX = tileX + dx;
+        const checkTileY = tileY + dy;
+
+        // Check if tile coordinates are within bounds
+        if (checkTileY < 0 || checkTileY >= this.tileWalkableMap.length ||
+            checkTileX < 0 || checkTileX >= this.tileWalkableMap[checkTileY].length) {
+          return false; // Out of bounds, not walkable
+        }
+
+        // If any tile in the radius is not walkable, player can't move there
+        if (!this.tileWalkableMap[checkTileY][checkTileX]) {
+          const tileWorldX = checkTileX * this.tileSize;
+          const tileWorldY = checkTileY * this.tileSize;
+          const distance = Math.sqrt(
+            Math.pow(x - (tileWorldX + this.tileSize / 2), 2) +
+            Math.pow(y - (tileWorldY + this.tileSize / 2), 2)
+          );
+
+          if (distance < radius + this.tileSize / 2) {
             return false;
           }
         }

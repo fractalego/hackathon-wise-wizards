@@ -1,4 +1,5 @@
 import { GAME_PROMPTS, SINGLE_ASSET_PROMPTS, createThemePrompt } from '../config/prompts';
+import { TILE_TYPES, GeneratedTiles, RoomLayout } from '../config/tiles';
 
 export interface GeneratedImages {
   mapBackground?: string;
@@ -6,6 +7,8 @@ export interface GeneratedImages {
   enemySprites: string[];
   treasureSprites: string[];
   collisionMap?: string;
+  tiles?: GeneratedTiles;
+  roomLayout?: RoomLayout;
 }
 
 export class ImageGenerationService {
@@ -273,6 +276,108 @@ export class ImageGenerationService {
 
   private createThemePrompt(basePrompt: string): string {
     return createThemePrompt(basePrompt, this.mcpSummary);
+  }
+
+  async generateTiles(): Promise<GeneratedTiles> {
+    const tiles: GeneratedTiles = {};
+
+    console.log('Generating tiles...');
+
+    for (const tileType of TILE_TYPES) {
+      try {
+        console.log(`Generating tile: ${tileType.name}`);
+        const tileUrl = await this.generateImage(tileType.prompt, '1024x1024');
+        tiles[tileType.id] = tileUrl;
+        console.log(`Generated ${tileType.name} tile:`, tileUrl);
+      } catch (error) {
+        console.error(`Failed to generate tile ${tileType.name}:`, error);
+      }
+    }
+
+    return tiles;
+  }
+
+  async generateRoomLayout(): Promise<RoomLayout> {
+    try {
+      console.log('Generating room layout with GPT-4o...');
+
+      const tileSymbols = TILE_TYPES.map(tile => `${tile.symbol} = ${tile.name} (${tile.walkable ? 'walkable' : 'blocked'})`).join('\n');
+
+      const prompt = `Generate a 20x15 tile-based room layout for a fantasy game. Use only these tile symbols:
+
+${tileSymbols}
+
+Create an interesting room with:
+- Walls around the edges (#)
+- Some walkable areas (., +, =, s)
+- Strategic obstacles (T, R, W)
+- A door (D) for entry/exit
+- Some decorative elements (F)
+
+Return ONLY a 20x15 grid of symbols, no explanations. Each row should be exactly 20 characters.
+
+Example format:
+####################
+#..................#
+#..T.......R.......#
+etc.`;
+
+      const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${this.apiKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          model: 'gpt-4o',
+          messages: [
+            {
+              role: 'user',
+              content: prompt
+            }
+          ],
+          max_tokens: 500,
+          temperature: 0.7
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`GPT-4o API error: ${response.status}`);
+      }
+
+      const data = await response.json();
+      const layoutText = data.choices[0].message.content.trim();
+
+      // Parse the layout into a 2D array
+      const lines = layoutText.split('\n').filter((line: string) => line.trim().length > 0);
+      const tiles = lines.map((line: string) => line.split(''));
+
+      return {
+        width: 20,
+        height: 15,
+        tiles: tiles
+      };
+
+    } catch (error) {
+      console.error('Failed to generate room layout, using default:', error);
+
+      // Fallback to a simple room layout
+      const defaultRoom = Array(15).fill(null).map((_, y) =>
+        Array(20).fill(null).map((_, x) => {
+          if (x === 0 || x === 19 || y === 0 || y === 14) return '#'; // walls
+          if (x === 10 && y === 14) return 'D'; // door
+          if (Math.random() < 0.1) return 'T'; // trees
+          if (Math.random() < 0.05) return 'R'; // rocks
+          return '.'; // grass
+        })
+      );
+
+      return {
+        width: 20,
+        height: 15,
+        tiles: defaultRoom
+      };
+    }
   }
 
   async generateImage(prompt: string, size: '1024x1024' | '1024x1792' | '1792x1024' = '1024x1024'): Promise<string> {

@@ -3,6 +3,7 @@ import { Area, Player, Enemy, Position } from '../models/GameModels';
 import CollisionService from '../services/CollisionService';
 import MCPConnector from '../services/MCPConnector';
 import ImageGenerationService, { GeneratedImages } from '../services/ImageGenerationService';
+import { TILE_TYPES, getTileBySymbol, RoomLayout } from '../config/tiles';
 
 export default class GameScene extends Phaser.Scene {
   private currentArea: Area | null = null;
@@ -18,6 +19,8 @@ export default class GameScene extends Phaser.Scene {
   private generatedImages: GeneratedImages | null = null;
   private mcpSummary: string = '';
   private initData: { generatedImages: GeneratedImages | null; mcpSummary: string } | null = null;
+  private roomLayout: RoomLayout | null = null;
+  private tileMap: Phaser.GameObjects.Group | null = null;
 
   constructor() {
     super({ key: 'GameScene' });
@@ -34,10 +37,13 @@ export default class GameScene extends Phaser.Scene {
     console.log('GameScene generatedImages set to:', this.generatedImages);
 
     if (this.generatedImages) {
-      console.log('Background URL in GameScene:', this.generatedImages.mapBackground);
+      console.log('Room layout in GameScene:', this.generatedImages.roomLayout);
       console.log('Player sprite URL in GameScene:', this.generatedImages.playerSprite);
       console.log('Enemy sprites count:', this.generatedImages.enemySprites.length);
       console.log('Treasure sprites count:', this.generatedImages.treasureSprites.length);
+      console.log('Tiles count:', this.generatedImages.tiles ? Object.keys(this.generatedImages.tiles).length : 0);
+
+      this.roomLayout = this.generatedImages.roomLayout || null;
     }
   }
 
@@ -106,26 +112,23 @@ export default class GameScene extends Phaser.Scene {
       console.log(`Successfully loaded: ${key} (${type})`);
     });
 
-    // Load the generated images into Phaser
-    if (this.generatedImages.mapBackground) {
-      try {
-        this.load.image('ai_background', this.generatedImages.mapBackground);
-      } catch (error) {
-        console.error('Failed to load AI background:', error);
-      }
+    // Load tile sprites
+    if (this.generatedImages.tiles) {
+      Object.entries(this.generatedImages.tiles).forEach(([tileId, url]) => {
+        try {
+          this.load.image(`tile_${tileId}`, url);
+        } catch (error) {
+          console.error(`Failed to load tile ${tileId}:`, error);
+        }
+      });
     }
+
+    // Load player sprite
     if (this.generatedImages.playerSprite) {
       try {
         this.load.image('ai_player', this.generatedImages.playerSprite);
       } catch (error) {
         console.error('Failed to load AI player sprite:', error);
-      }
-    }
-    if (this.generatedImages.collisionMap) {
-      try {
-        this.load.image('ai_collision', this.generatedImages.collisionMap);
-      } catch (error) {
-        console.error('Failed to load AI collision map:', error);
       }
     }
 
@@ -148,20 +151,78 @@ export default class GameScene extends Phaser.Scene {
     });
   }
 
+  private renderTileMap(): void {
+    if (!this.roomLayout || !this.generatedImages?.tiles) return;
+
+    this.tileMap = this.add.group();
+
+    for (let row = 0; row < this.roomLayout.height; row++) {
+      for (let col = 0; col < this.roomLayout.width; col++) {
+        const tileSymbol = this.roomLayout.tiles[row]?.[col];
+        if (!tileSymbol) continue;
+
+        const tileType = getTileBySymbol(tileSymbol);
+        if (!tileType) continue;
+
+        const tileUrl = this.generatedImages.tiles[tileType.id];
+        if (!tileUrl) continue;
+
+        const x = col * 32;
+        const y = row * 32;
+
+        const tileKey = `tile_${tileType.id}`;
+        const tileSprite = this.add.sprite(x, y, tileKey);
+        tileSprite.setOrigin(0, 0);
+        tileSprite.setDisplaySize(32, 32);
+        tileSprite.setBlendMode(Phaser.BlendModes.MULTIPLY);
+
+        this.tileMap.add(tileSprite);
+      }
+    }
+
+    console.log(`Rendered tile map: ${this.roomLayout.width}x${this.roomLayout.height} tiles`);
+  }
+
+  private setupTileBasedCollision(): void {
+    if (!this.roomLayout) return;
+
+    // Create a simple collision map based on tile walkability
+    const walkableMap: boolean[][] = [];
+
+    for (let row = 0; row < this.roomLayout.height; row++) {
+      walkableMap[row] = [];
+      for (let col = 0; col < this.roomLayout.width; col++) {
+        const tileSymbol = this.roomLayout.tiles[row]?.[col];
+        const tileType = getTileBySymbol(tileSymbol || '.');
+        walkableMap[row][col] = tileType?.walkable ?? true;
+      }
+    }
+
+    // Set up collision service with tile-based walkability
+    this.collisionService.setTileBasedCollision(walkableMap, 32);
+    console.log('Set up tile-based collision system');
+  }
+
   async create(): Promise<void> {
     if (!this.currentArea) return;
 
-    // Use AI-generated background if available, otherwise use default
-    const backgroundKey = (this.generatedImages?.mapBackground) ? 'ai_background' : 'background';
-    this.backgroundImage = this.add.image(0, 0, backgroundKey).setOrigin(0, 0);
+    // Render tile map or fallback to background image
+    if (this.roomLayout && this.generatedImages?.tiles) {
+      this.renderTileMap();
+      this.setupTileBasedCollision();
+    } else {
+      // Fallback to background image
+      const backgroundKey = (this.generatedImages?.mapBackground) ? 'ai_background' : 'background';
+      this.backgroundImage = this.add.image(0, 0, backgroundKey).setOrigin(0, 0);
 
-    await this.collisionService.loadCollisionMap(
-      this.currentArea.collisionMapUrl,
-      this.currentArea.width,
-      this.currentArea.height
-    ).catch(() => {
-      console.log('Using default walkable area (no collision map loaded)');
-    });
+      await this.collisionService.loadCollisionMap(
+        this.currentArea.collisionMapUrl,
+        this.currentArea.width,
+        this.currentArea.height
+      ).catch(() => {
+        console.log('Using default walkable area (no collision map loaded)');
+      });
+    }
 
     this.setupPlayer();
     this.setupEnemies();
@@ -169,26 +230,17 @@ export default class GameScene extends Phaser.Scene {
 
     this.cursors = this.input.keyboard!.createCursorKeys();
 
-    this.cameras.main.setBounds(0, 0, this.currentArea.width, this.currentArea.height);
+    // Update camera bounds based on room layout or current area
+    const mapWidth = this.roomLayout ? this.roomLayout.width * 32 : this.currentArea.width;
+    const mapHeight = this.roomLayout ? this.roomLayout.height * 32 : this.currentArea.height;
+
+    this.cameras.main.setBounds(0, 0, mapWidth, mapHeight);
     this.cameras.main.startFollow(this.player!);
-    // Removed zoom to fix UI interaction issues
-    // this.cameras.main.setZoom(1.5);
 
     this.add.text(10, 10, 'Arrow keys to move', {
       fontSize: '14px',
       color: '#ffffff'
     }).setScrollFactor(0);
-
-    // Update collision map if AI-generated version is available
-    if (this.generatedImages?.collisionMap) {
-      await this.collisionService.loadCollisionMap(
-        this.generatedImages.collisionMap,
-        this.currentArea.width,
-        this.currentArea.height
-      ).catch(() => {
-        console.log('Failed to load AI collision map, using default');
-      });
-    }
 
     this.showMCPSummary();
   }
@@ -196,13 +248,22 @@ export default class GameScene extends Phaser.Scene {
   private setupPlayer(): void {
     if (!this.currentArea) return;
 
-    const spawnPoint = this.currentArea.spawnPoints.find(sp => sp.type === 'player');
-    if (!spawnPoint) return;
+    // Find a suitable spawn position
+    let spawnPosition: Position;
+
+    if (this.roomLayout) {
+      // For tile-based maps, find the first walkable tile (preferably grass)
+      spawnPosition = this.findWalkableSpawnPosition();
+    } else {
+      // For traditional maps, use the defined spawn point
+      const spawnPoint = this.currentArea.spawnPoints.find(sp => sp.type === 'player');
+      spawnPosition = spawnPoint?.position || { x: 100, y: 100 };
+    }
 
     this.playerData = {
       id: 'player',
       name: 'Hero',
-      position: spawnPoint.position,
+      position: spawnPosition,
       spriteUrl: '',
       health: 100,
       maxHealth: 100,
@@ -218,23 +279,66 @@ export default class GameScene extends Phaser.Scene {
 
     const playerKey = (this.generatedImages?.playerSprite) ? 'ai_player' : 'player';
     console.log('Setting up player with key:', playerKey);
-    console.log('Player spawn position:', spawnPoint.position);
+    console.log('Player spawn position:', spawnPosition);
 
     this.player = this.add.sprite(
-      spawnPoint.position.x,
-      spawnPoint.position.y,
+      spawnPosition.x,
+      spawnPosition.y,
       playerKey
     );
 
     console.log('Player sprite created:', this.player);
     console.log('Player position after creation:', this.player.x, this.player.y);
 
-    // Scale AI-generated sprites to 256x256 and make white pixels transparent
+    // Scale AI-generated sprites to 32x32 and make white pixels transparent
     if (this.generatedImages?.playerSprite) {
-      this.player.setDisplaySize(256, 256);
+      this.player.setDisplaySize(32, 32);
       this.player.setBlendMode(Phaser.BlendModes.MULTIPLY);
-      console.log('Player sprite scaled to 256x256 with transparency');
+      console.log('Player sprite scaled to 32x32 with transparency');
     }
+  }
+
+  private findWalkableSpawnPosition(): Position {
+    if (!this.roomLayout) {
+      return { x: 100, y: 100 };
+    }
+
+    // Look for a grass tile first, then any walkable tile
+    const preferredTiles = ['grass', 'stone_floor', 'dirt_path'];
+
+    for (const preferredTile of preferredTiles) {
+      for (let row = 0; row < this.roomLayout.height; row++) {
+        for (let col = 0; col < this.roomLayout.width; col++) {
+          const tileSymbol = this.roomLayout.tiles[row]?.[col];
+          const tileType = getTileBySymbol(tileSymbol || '.');
+
+          if (tileType?.id === preferredTile && tileType.walkable) {
+            return {
+              x: col * 32 + 16, // Center of tile
+              y: row * 32 + 16
+            };
+          }
+        }
+      }
+    }
+
+    // Fallback: find any walkable tile
+    for (let row = 0; row < this.roomLayout.height; row++) {
+      for (let col = 0; col < this.roomLayout.width; col++) {
+        const tileSymbol = this.roomLayout.tiles[row]?.[col];
+        const tileType = getTileBySymbol(tileSymbol || '.');
+
+        if (tileType?.walkable) {
+          return {
+            x: col * 32 + 16,
+            y: row * 32 + 16
+          };
+        }
+      }
+    }
+
+    // Last resort fallback
+    return { x: 48, y: 48 };
   }
 
   private setupEnemies(): void {
@@ -256,11 +360,11 @@ export default class GameScene extends Phaser.Scene {
           enemyKey
         );
 
-        // Scale AI-generated enemy sprites to 256x256 and make white pixels transparent
+        // Scale AI-generated enemy sprites to 32x32 and make white pixels transparent
         if (this.generatedImages?.enemySprites && this.generatedImages.enemySprites[index % this.generatedImages.enemySprites.length]) {
-          enemy.setDisplaySize(256, 256);
+          enemy.setDisplaySize(32, 32);
           enemy.setBlendMode(Phaser.BlendModes.MULTIPLY);
-          console.log(`Enemy ${index} sprite scaled to 256x256 with transparency`);
+          console.log(`Enemy ${index} sprite scaled to 32x32 with transparency`);
         }
 
         this.enemies.set(spawnPoint.id, enemy);
@@ -281,9 +385,9 @@ export default class GameScene extends Phaser.Scene {
           treasureKey
         );
 
-        // Scale AI-generated treasure sprites to 256x256 and make white pixels transparent
+        // Scale AI-generated treasure sprites to 32x32 and make white pixels transparent
         if (this.generatedImages?.treasureSprites && this.generatedImages.treasureSprites[0]) {
-          treasureSprite.setDisplaySize(256, 256);
+          treasureSprite.setDisplaySize(32, 32);
           treasureSprite.setBlendMode(Phaser.BlendModes.MULTIPLY);
         }
       }
