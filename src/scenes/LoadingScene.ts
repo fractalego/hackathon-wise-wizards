@@ -141,24 +141,14 @@ export default class LoadingScene extends Phaser.Scene {
         this.incrementProgress();
       }
 
-      await this.delay(1000); // Increased delay to avoid rate limits
+      await this.delay(500);
 
-      // Generate player sprite
-      this.updateStatus('Generating player character...');
-      try {
-        results.playerSprite = await this.imageGenerator.generateImage(
-          GAME_PROMPTS.playerSprite,
-          '1024x1024'
-        );
-        console.log('Generated player URL:', results.playerSprite);
-        this.incrementProgress();
-        this.updateStatus('Player character generated');
-      } catch (error) {
-        console.error('Failed to generate player sprite:', error);
-        this.incrementProgress();
-      }
+      // Skip player generation - using emoji instead
+      this.updateStatus('Using emoji player character...');
+      console.log('Skipping player generation - using theme-based emoji');
+      this.incrementProgress();
 
-      await this.delay(1000); // Increased delay to avoid rate limits
+      await this.delay(500);
 
       // Use emoji icons for enemies instead of generating images
       this.updateStatus('Setting up enemy icons...');

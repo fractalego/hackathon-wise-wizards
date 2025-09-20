@@ -1572,7 +1572,22 @@ export default class GameScene extends Phaser.Scene {
 
   private async generateQuestionWithGPT(correctAnswer: string, allAnswers: string[], roomId: string): Promise<string> {
     try {
-      const prompt = WIZARD_PROMPTS.generateQuestion(correctAnswer, roomId);
+      // Get the full webpage content from MCP connector
+      let webpageContent = '';
+      try {
+        // Get the full raw webpage content, not just the processed summary
+        webpageContent = await this.mcpConnector.getRawWebpageContent();
+
+        // If we didn't get content, use the full MCP summary as fallback
+        if (!webpageContent && this.mcpSummary) {
+          webpageContent = this.mcpSummary;
+        }
+      } catch (error) {
+        console.warn('Could not fetch full webpage content, using MCP summary');
+        webpageContent = this.mcpSummary || '';
+      }
+
+      const prompt = WIZARD_PROMPTS.generateQuestion(correctAnswer, roomId, webpageContent);
 
       const response = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
@@ -1601,8 +1616,19 @@ export default class GameScene extends Phaser.Scene {
 
   private async generateExplanationWithGPT(correctAnswer: string): Promise<string> {
     try {
-      // Get the original webpage content from MCP connector
-      const webpageContent = await this.mcpConnector.getSummary();
+      // Get the full raw webpage content from MCP connector
+      let webpageContent = '';
+      try {
+        webpageContent = await this.mcpConnector.getRawWebpageContent();
+
+        // Fallback to processed summary if raw content not available
+        if (!webpageContent) {
+          webpageContent = await this.mcpConnector.getSummary();
+        }
+      } catch (error) {
+        console.warn('Could not fetch webpage content for explanation, using summary');
+        webpageContent = await this.mcpConnector.getSummary();
+      }
 
       const prompt = WIZARD_PROMPTS.generateExplanation(correctAnswer, webpageContent);
 
@@ -1791,6 +1817,12 @@ export default class GameScene extends Phaser.Scene {
       console.log('Correct answer! Item returns to inventory (never removed).');
       // Correct answer - item returns to inventory, never removed
       inventoryItem.setData('dropped', false); // This will make it snap back
+
+      // Special effects for correct answer
+      this.playCorrectAnswerEffects();
+      this.awardMedal();
+      this.makeWizardDisappear();
+
       this.showWizardResult(true, wizardData.explanation);
     } else {
       console.log('Wrong answer! Item returns to inventory.');
@@ -1832,7 +1864,7 @@ export default class GameScene extends Phaser.Scene {
     this.closeWizardPopup();
 
     const resultWidth = 500;
-    const resultHeight = 250;
+    const resultHeight = isCorrect ? 500 : 250; // Double height for correct answers
     const resultX = 400;
     const resultY = 300;
 
@@ -1909,6 +1941,201 @@ export default class GameScene extends Phaser.Scene {
     this.currentWizardData = null;
 
     console.log('Wizard popup and debug graphics cleaned up');
+  }
+
+  private playCorrectAnswerEffects(): void {
+    // Golden sparkle effect around the wizard
+    if (this.currentWizardId) {
+      const wizard = this.wizards.get(this.currentWizardId);
+      if (wizard) {
+        // Create sparkle particles around the wizard
+        for (let i = 0; i < 12; i++) {
+          const angle = (i / 12) * Math.PI * 2;
+          const radius = 50;
+          const sparkleX = wizard.x + Math.cos(angle) * radius;
+          const sparkleY = wizard.y + Math.sin(angle) * radius;
+
+          const sparkle = this.add.text(sparkleX, sparkleY, '✨', {
+            fontSize: '24px'
+          }).setOrigin(0.5, 0.5).setDepth(200);
+
+          // Animate sparkles
+          this.tweens.add({
+            targets: sparkle,
+            x: wizard.x,
+            y: wizard.y,
+            alpha: 0,
+            scale: 2,
+            duration: 1000,
+            ease: 'Quart.easeOut',
+            onComplete: () => sparkle.destroy()
+          });
+        }
+
+        // Flash the wizard with golden light
+        this.tweens.add({
+          targets: wizard,
+          scaleX: 1.5,
+          scaleY: 1.5,
+          alpha: { from: 1, to: 0.3 },
+          duration: 200,
+          yoyo: true,
+          repeat: 3,
+          ease: 'Sine.easeInOut'
+        });
+      }
+    }
+
+    // Screen flash effect
+    const flash = this.add.rectangle(400, 300, 800, 600, 0xffd700, 0.3)
+      .setDepth(250)
+      .setScrollFactor(0);
+
+    this.tweens.add({
+      targets: flash,
+      alpha: 0,
+      duration: 800,
+      ease: 'Quart.easeOut',
+      onComplete: () => flash.destroy()
+    });
+
+    // Sound effect text
+    const soundText = this.add.text(400, 200, '🎉 CORRECT! 🎉', {
+      fontSize: '48px',
+      color: '#ffd700',
+      fontStyle: 'bold',
+      stroke: '#000000',
+      strokeThickness: 6
+    }).setOrigin(0.5)
+      .setDepth(300)
+      .setScrollFactor(0);
+
+    this.tweens.add({
+      targets: soundText,
+      y: 150,
+      scaleX: 1.2,
+      scaleY: 1.2,
+      alpha: 0,
+      duration: 2000,
+      ease: 'Back.easeOut',
+      onComplete: () => soundText.destroy()
+    });
+  }
+
+  private awardMedal(): void {
+    // Create a medal that appears and flies to the top corner
+    const medal = this.add.text(400, 300, '🏆', {
+      fontSize: '64px'
+    }).setOrigin(0.5, 0.5)
+      .setDepth(400)
+      .setScrollFactor(0);
+
+    // Scale up with bounce
+    this.tweens.add({
+      targets: medal,
+      scaleX: 1.5,
+      scaleY: 1.5,
+      duration: 300,
+      ease: 'Back.easeOut'
+    });
+
+    // Show medal text
+    const medalText = this.add.text(400, 380, 'WISDOM MEDAL EARNED!', {
+      fontSize: '24px',
+      color: '#ffd700',
+      fontStyle: 'bold',
+      stroke: '#000000',
+      strokeThickness: 4
+    }).setOrigin(0.5)
+      .setDepth(400)
+      .setScrollFactor(0);
+
+    // After 2 seconds, fly medal to corner
+    this.time.delayedCall(2000, () => {
+      this.tweens.add({
+        targets: medal,
+        x: 750,
+        y: 50,
+        scaleX: 0.5,
+        scaleY: 0.5,
+        duration: 1000,
+        ease: 'Quart.easeInOut',
+        onComplete: () => {
+          // Keep medal in corner as permanent achievement
+          medal.setAlpha(0.8);
+        }
+      });
+
+      this.tweens.add({
+        targets: medalText,
+        alpha: 0,
+        duration: 500,
+        onComplete: () => medalText.destroy()
+      });
+    });
+
+    console.log('Medal awarded! 🏆');
+  }
+
+  private makeWizardDisappear(): void {
+    if (this.currentWizardId) {
+      const wizard = this.wizards.get(this.currentWizardId);
+      if (wizard) {
+        // Create magical disappearance effect
+        const disappearText = this.add.text(wizard.x, wizard.y - 40, '✨ Mission Complete ✨', {
+          fontSize: '16px',
+          color: '#9966ff',
+          fontStyle: 'italic'
+        }).setOrigin(0.5)
+          .setDepth(250);
+
+        // Fade out text
+        this.tweens.add({
+          targets: disappearText,
+          y: wizard.y - 80,
+          alpha: 0,
+          duration: 2000,
+          onComplete: () => disappearText.destroy()
+        });
+
+        // Create swirling magic effect
+        for (let i = 0; i < 8; i++) {
+          const magic = this.add.text(wizard.x, wizard.y, '✨', {
+            fontSize: '16px'
+          }).setOrigin(0.5, 0.5).setDepth(220);
+
+          const angle = (i / 8) * Math.PI * 2;
+          const radius = 60;
+
+          this.tweens.add({
+            targets: magic,
+            x: wizard.x + Math.cos(angle) * radius,
+            y: wizard.y + Math.sin(angle) * radius,
+            alpha: 0,
+            duration: 1500 + (i * 100),
+            ease: 'Quart.easeOut',
+            onComplete: () => magic.destroy()
+          });
+        }
+
+        // Make wizard fade out and disappear
+        this.tweens.add({
+          targets: wizard,
+          alpha: 0,
+          scaleX: 0.1,
+          scaleY: 0.1,
+          duration: 1500,
+          ease: 'Quart.easeIn',
+          onComplete: () => {
+            wizard.destroy();
+            if (this.currentWizardId) {
+              this.wizards.delete(this.currentWizardId);
+              console.log(`Wizard ${this.currentWizardId} has disappeared!`);
+            }
+          }
+        });
+      }
+    }
   }
 
 }

@@ -96,18 +96,23 @@ SUMMARY: [2-3 sentences summarizing the key content]
 MOST_RELEVANT_LEARNING_POINTS: [3-5 key learning points separated by commas]
 
 Webpage content:
-${webpageContent.substring(0, 300000)}
+${webpageContent}
 
 Format your response exactly as shown above with those labels.`
 };
 
 // Wizard Question Generation Prompts
 export const WIZARD_PROMPTS = {
-  generateQuestion: (correctAnswer: string, roomId: string) =>
-    `Generate a unique, clear, educational question where "${correctAnswer}" is the correct answer. This question is for room "${roomId}" in a learning game, so make it distinct from other questions about the same topic. The question should test understanding of the concept. Keep it concise (1-2 sentences). Don't mention the answer in the question. Make it engaging and specific.`,
+  generateQuestion: (correctAnswer: string, roomId: string, webpageContent: string) =>
+    `Based on the following educational content, generate a specific, detailed question where "${correctAnswer}" is the correct answer. This question is for room "${roomId}" in a learning game. The question should be directly derived from the content below and test deep understanding of the specific material, not just general knowledge. Reference specific details, examples, or concepts from the text. Keep it concise (1-2 sentences) but make it content-specific.
+
+Educational content:
+${webpageContent}
+
+Generate a question that requires understanding of the specific content above, where "${correctAnswer}" is the correct answer.`,
 
   generateExplanation: (correctAnswer: string, webpageContent: string) =>
-    `Based on the following educational content, provide a detailed explanation of "${correctAnswer}". Use information from the content below to create an educational explanation (2-3 sentences):
+    `Based on the following educational content, provide a detailed explanation of "${correctAnswer}". Use specific information, examples, and details from the content below to create an educational explanation (2-3 sentences). Quote or reference specific parts of the content when possible:
 
 ${webpageContent}`
 };

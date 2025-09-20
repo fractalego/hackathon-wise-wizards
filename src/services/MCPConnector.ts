@@ -195,6 +195,16 @@ export class MCPConnector {
     }
   }
 
+  async getRawWebpageContent(): Promise<string> {
+    try {
+      // Use the same method as getSummary but return the raw content instead of processing it
+      return await this.fetchWebpageContent();
+    } catch (error) {
+      console.error('Failed to get raw webpage content:', error);
+      return '';
+    }
+  }
+
   private createSimpleHash(input: string): string {
     // Create a simple hash of the input string
     let hash = 0;
