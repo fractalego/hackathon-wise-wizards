@@ -113,26 +113,26 @@ export default class LoadingScene extends Phaser.Scene {
         treasureSprites: []
       };
 
-      // Generate collision map with landscape (this will also set the background)
-      this.updateStatus('Generating movement heatmap and landscape...');
+      // Generate background first, then collision map from it
+      this.updateStatus('Generating background and collision map...');
       try {
-        const mapData = await this.imageGenerator.generateCollisionMapWithLandscape();
+        const mapData = await this.imageGenerator.generateBackgroundWithCollisionMap();
 
-        // Use the landscape as the background and heatmap for collision detection
-        results.mapBackground = mapData.landscape;
-        results.collisionMap = mapData.heatmap;
+        // Use the generated background and derived collision map
+        results.mapBackground = mapData.background;
+        results.collisionMap = mapData.collisionMap;
 
-        console.log('Generated landscape URL (background):', mapData.landscape);
-        console.log('Generated heatmap URL (collision):', mapData.heatmap);
-        console.log('Background URL type:', typeof mapData.landscape);
-        console.log('Heatmap URL type:', typeof mapData.heatmap);
-        console.log('Background starts with data:', mapData.landscape.startsWith('data:'));
-        console.log('Heatmap starts with data:', mapData.heatmap.startsWith('data:'));
+        console.log('Generated background URL:', mapData.background);
+        console.log('Generated collision map URL (from background):', mapData.collisionMap);
+        console.log('Background URL type:', typeof mapData.background);
+        console.log('Collision map URL type:', typeof mapData.collisionMap);
+        console.log('Background starts with data:', mapData.background.startsWith('data:'));
+        console.log('Collision map starts with data:', mapData.collisionMap.startsWith('data:'));
 
         this.incrementProgress();
-        this.updateStatus('Landscape and collision map generated');
+        this.updateStatus('Background and collision map generated');
       } catch (error) {
-        console.error('Failed to generate collision map and landscape:', error);
+        console.error('Failed to generate background and collision map:', error);
         this.incrementProgress();
       }
 

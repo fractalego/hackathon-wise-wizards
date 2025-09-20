@@ -192,32 +192,37 @@ export class ImageGenerationService {
   }
 
 
-  async generateCollisionMapWithLandscape(): Promise<{ heatmap: string; landscape: string }> {
+  async generateBackgroundWithCollisionMap(): Promise<{ background: string; collisionMap: string }> {
     try {
-      // Step 1: Generate the movement heatmap
-      console.log('Generating movement heatmap...');
-      const heatmapDataUrl = this.generateMovementHeatmap();
+      // Step 1: Generate the beautiful background first
+      console.log('Generating background landscape...');
+      const backgroundUrl = await this.generateImage(
+        'Top-down view of a mystical forest clearing with ancient trees, stone pathways, and magical elements. Suitable for a 2D game map background, 800x600 dimensions',
+        '1024x1024'
+      );
 
-      // Check cache for landscape first (use heatmap as part of cache key)
-      const heatmapHash = this.createSimpleHash(heatmapDataUrl.substring(0, 100));
-      const cacheKey = `variation_${heatmapHash}_${this.mcpSummary.substring(0, 30)}`;
-      const cachedLandscape = this.getCachedImage(cacheKey, '1024x1024');
+      // Check cache for collision map based on background
+      const backgroundHash = this.createSimpleHash(backgroundUrl.substring(0, 100));
+      const collisionCacheKey = `collision_${backgroundHash}_${this.mcpSummary.substring(0, 30)}`;
+      const cachedCollisionMap = this.getCachedImage(collisionCacheKey, '1024x1024');
 
-      if (cachedLandscape) {
+      if (cachedCollisionMap) {
+        console.log('Using cached collision map for background');
         return {
-          heatmap: heatmapDataUrl,
-          landscape: cachedLandscape
+          background: backgroundUrl,
+          collisionMap: cachedCollisionMap
         };
       }
 
-      // Step 2: Convert heatmap to blob for upload
-      const heatmapBlob = await this.dataUrlToBlob(heatmapDataUrl);
+      // Step 2: Download background and convert to blob for variation API
+      const backgroundResponse = await fetch(backgroundUrl);
+      const backgroundBlob = await backgroundResponse.blob();
 
-      // Step 3: Use OpenAI variation API to create landscape
-      console.log('Creating landscape variation using OpenAI variation API...');
+      // Step 3: Use OpenAI variation API to create black/white collision map
+      console.log('Creating black/white collision map from background using variation API...');
 
       const formData = new FormData();
-      formData.append('image', heatmapBlob, 'heatmap.png');
+      formData.append('image', backgroundBlob, 'background.png');
       formData.append('n', '1');
       formData.append('size', '1024x1024');
 
@@ -238,29 +243,30 @@ export class ImageGenerationService {
       const data = await response.json();
 
       if (data.data && data.data.length > 0) {
-        const landscapeUrl = data.data[0].url;
-        console.log('OpenAI Variation API SUCCESS - Landscape URL:', landscapeUrl);
+        const collisionMapUrl = data.data[0].url;
+        console.log('OpenAI Variation API SUCCESS - Collision Map URL:', collisionMapUrl);
 
-        // Save landscape to cache
-        this.saveCachedImage(cacheKey, '1024x1024', landscapeUrl);
+        // Save collision map to cache
+        this.saveCachedImage(collisionCacheKey, '1024x1024', collisionMapUrl);
 
-        console.log('Returning - Heatmap type:', typeof heatmapDataUrl);
-        console.log('Returning - Landscape type:', typeof landscapeUrl);
+        console.log('Returning - Background type:', typeof backgroundUrl);
+        console.log('Returning - Collision Map type:', typeof collisionMapUrl);
 
         return {
-          heatmap: heatmapDataUrl,
-          landscape: landscapeUrl
+          background: backgroundUrl,
+          collisionMap: collisionMapUrl
         };
       } else {
-        throw new Error('No landscape generated');
+        throw new Error('No collision map generated');
       }
 
     } catch (error) {
-      console.error('Error generating collision map with landscape:', error);
-      // Fallback to just the heatmap
+      console.error('Error generating background with collision map:', error);
+      // Fallback to programmatic heatmap
+      const fallbackHeatmap = this.generateMovementHeatmap();
       return {
-        heatmap: this.generateMovementHeatmap(),
-        landscape: this.generateMovementHeatmap() // Use heatmap as fallback
+        background: fallbackHeatmap,
+        collisionMap: fallbackHeatmap
       };
     }
   }
