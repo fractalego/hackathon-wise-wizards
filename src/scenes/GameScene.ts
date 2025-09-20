@@ -708,14 +708,11 @@ export default class GameScene extends Phaser.Scene {
   }
 
   private showMCPSummary(): void {
-    if (this.mcpSummary) {
-      this.createSummaryPopup(this.mcpSummary);
-    } else {
-      this.createSummaryPopup('No theme information available');
-    }
+    // Show tile legend instead of MCP summary
+    this.createTileLegendPopup();
   }
 
-  private createSummaryPopup(text: string): void {
+  private createTileLegendPopup(): void {
     // Use actual screen coordinates, not world coordinates
     const popupWidth = 500;
     const popupHeight = 360;  // Increased height for more lines
@@ -729,17 +726,33 @@ export default class GameScene extends Phaser.Scene {
     const background = this.add.rectangle(0, 0, popupWidth, popupHeight, 0x000000, 0.9);
     background.setStrokeStyle(2, 0xffffff);
 
-    const titleText = this.add.text(0, -popupHeight / 2 + 30, 'MCP Server Summary', {
+    const titleText = this.add.text(0, -popupHeight / 2 + 30, 'Tile Legend', {
       fontSize: '24px',
       color: '#ffffff',
       fontStyle: 'bold'
     }).setOrigin(0.5);
 
-    const summaryText = this.add.text(0, 0, text, {
+    // Create tile legend text
+    const legendItems = [
+      '🟩 Grass (.) - Walkable ground',
+      '🌳 Tree (T) - Blocks movement',
+      '🪨 Rock (R) - Blocks movement',
+      '💧 Water (W) - Blocks movement',
+      '🧱 Wall (#) - Room boundaries',
+      '🚪 Door (D) - Room transitions',
+      '🌸 Flowers (F) - Decorative, walkable',
+      '🟫 Dirt (+) - Walkable path',
+      '⬜ Stone (=) - Walkable floor',
+      '🟨 Sand (s) - Walkable terrain'
+    ];
+
+    const legendText = legendItems.join('\n');
+
+    const summaryText = this.add.text(0, 0, legendText, {
       fontSize: '16px',
       color: '#ffffff',
-      wordWrap: { width: popupWidth - 40 },
-      align: 'center'
+      lineSpacing: 8,
+      align: 'left'
     }).setOrigin(0.5);
 
     const closeButton = this.add.rectangle(0, popupHeight / 2 - 40, 120, 40, 0x4444ff);
