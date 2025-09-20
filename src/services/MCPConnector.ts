@@ -1,136 +1,155 @@
 export class MCPConnector {
   private baseUrl: string;
   private sseEndpoint: string;
+  private openaiApiKey: string;
 
   constructor(baseUrl: string = 'http://localhost:8000') {
     this.baseUrl = baseUrl;
     this.sseEndpoint = `${baseUrl}/sse`;
+    this.openaiApiKey = process.env.OPENAI_TOKEN || '';
   }
 
   async getSummary(): Promise<string> {
+    try {
+      console.log('Fetching webpage content from MCP server...');
+
+      // Step 1: Get webpage content from MCP server
+      const webpageContent = await this.fetchWebpageContent();
+
+      // Step 2: Process with GPT-4o-mini to extract theme information
+      const themeInfo = await this.extractThemeInfo(webpageContent);
+
+      return themeInfo;
+
+    } catch (error) {
+      console.error('Failed to get theme info:', error);
+
+      // Fallback theme info
+      const fallbackTheme =
+        "THEME: Classical Physics\n" +
+        "SUMMARY: Newtonian mechanics and fundamental laws of motion governing objects in our universe.\n" +
+        "MOST_RELEVANT_LEARNING_POINTS: Laws of motion, gravitational forces, momentum conservation, energy transfer";
+
+      return fallbackTheme;
+    }
+  }
+
+  private async fetchWebpageContent(): Promise<string> {
     return new Promise((resolve, reject) => {
-      try {
-        console.log('Creating SSE connection to MCP server...');
-        const eventSource = new EventSource(this.sseEndpoint);
+      console.log('Creating SSE connection to MCP server...');
+      const eventSource = new EventSource(this.sseEndpoint);
 
-        let messageReceived = false;
-        const timeout = setTimeout(() => {
-          if (!messageReceived) {
-            eventSource.close();
-            reject(new Error('Timeout waiting for MCP response'));
-          }
-        }, 5000);
-
-        eventSource.onopen = () => {
-          console.log('SSE connection opened, sending tool call...');
-
-          // Send the tool call request via fetch to trigger SSE response
-          const request = {
-            jsonrpc: '2.0',
-            method: 'tools/call',
-            params: {
-              name: 'summary',
-              arguments: {
-                document: 'placeholder'
-              }
-            },
-            id: Date.now()
-          };
-
-          fetch(this.baseUrl, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(request)
-          }).catch(error => {
-            console.log('POST request failed, trying alternative approach...');
-          });
-        };
-
-        eventSource.onmessage = (event) => {
-          console.log('Received SSE message:', event.data);
-          messageReceived = true;
-          clearTimeout(timeout);
-
-          try {
-            const data = JSON.parse(event.data);
-
-            // Check if this is the summary response
-            if (data.result && data.result.content) {
-              eventSource.close();
-              resolve(data.result.content[0].text);
-            } else if (data.text) {
-              // Direct text response
-              eventSource.close();
-              resolve(data.text);
-            } else if (typeof event.data === 'string' && event.data.includes('Newton')) {
-              // If the physics summary is sent directly
-              eventSource.close();
-              resolve(event.data);
-            }
-          } catch (parseError) {
-            // If it's not JSON, treat it as plain text
-            if (event.data && event.data.includes('Newton')) {
-              eventSource.close();
-              resolve(event.data);
-            }
-          }
-        };
-
-        eventSource.onerror = (error) => {
-          clearTimeout(timeout);
+      let messageReceived = false;
+      const timeout = setTimeout(() => {
+        if (!messageReceived) {
           eventSource.close();
+          reject(new Error('Timeout waiting for MCP response'));
+        }
+      }, 10000);
 
-          // Fallback: Return the hardcoded physics summary since we know what the server returns
-          console.log('Using fallback summary...');
-          const fallbackSummary =
-            "Newtonian physics, formulated by Sir Isaac Newton in the 17th century, " +
-            "describes the motion of objects through three fundamental laws: the law of " +
-            "inertia stating that objects at rest stay at rest and objects in motion stay " +
-            "in motion unless acted upon by an external force; the law relating force, mass, " +
-            "and acceleration (F=ma); and the law of action and reaction where every action " +
-            "has an equal and opposite reaction. These principles, combined with Newton's " +
-            "law of universal gravitation which states that all masses attract each other " +
-            "with a force proportional to their masses and inversely proportional to the " +
-            "square of their distance, form the foundation of classical mechanics and " +
-            "successfully explain most everyday phenomena from falling apples to planetary orbits.";
+      eventSource.onopen = () => {
+        console.log('SSE connection opened, sending fetch_webpage tool call...');
 
-          resolve(fallbackSummary);
+        // Send the fetch_webpage tool call request
+        const request = {
+          jsonrpc: '2.0',
+          method: 'tools/call',
+          params: {
+            name: 'fetch_webpage',
+            arguments: {}
+          },
+          id: Date.now()
         };
 
-        // Additional event listeners for specific event types
-        eventSource.addEventListener('summary', (event: any) => {
-          console.log('Received summary event:', event.data);
-          messageReceived = true;
-          clearTimeout(timeout);
+        fetch(this.baseUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(request)
+        }).catch(error => {
+          console.log('POST request failed:', error);
+        });
+      };
+
+      eventSource.onmessage = (event) => {
+        console.log('Received SSE message from fetch_webpage');
+        messageReceived = true;
+        clearTimeout(timeout);
+
+        try {
+          const data = JSON.parse(event.data);
+
+          if (data.result && data.result.content) {
+            eventSource.close();
+            resolve(data.result.content[0].text);
+          } else if (data.text) {
+            eventSource.close();
+            resolve(data.text);
+          }
+        } catch (parseError) {
+          // If it's not JSON, treat it as plain text
           eventSource.close();
           resolve(event.data);
-        });
+        }
+      };
 
-        eventSource.addEventListener('tool_response', (event: any) => {
-          console.log('Received tool_response event:', event.data);
-          messageReceived = true;
-          clearTimeout(timeout);
-          eventSource.close();
-
-          try {
-            const data = JSON.parse(event.data);
-            if (data.content && data.content[0]) {
-              resolve(data.content[0].text);
-            } else {
-              resolve(event.data);
-            }
-          } catch {
-            resolve(event.data);
-          }
-        });
-
-      } catch (error) {
-        console.error('Failed to connect to MCP server:', error);
-        reject(error);
-      }
+      eventSource.onerror = (error) => {
+        clearTimeout(timeout);
+        eventSource.close();
+        reject(new Error('Failed to fetch webpage content from MCP server'));
+      };
     });
+  }
+
+  private async extractThemeInfo(webpageContent: string): Promise<string> {
+    try {
+      console.log('Extracting theme info with GPT-4o-mini...');
+
+      const prompt = `Analyze the following webpage content and extract exactly these three elements:
+
+THEME: [A single word or short phrase describing the main theme/topic]
+SUMMARY: [2-3 sentences summarizing the key content]
+MOST_RELEVANT_LEARNING_POINTS: [3-5 key learning points separated by commas]
+
+Webpage content:
+${webpageContent.substring(0, 3000)}
+
+Format your response exactly as shown above with those labels.`;
+
+      const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${this.openaiApiKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          model: 'gpt-4o-mini',
+          messages: [
+            {
+              role: 'user',
+              content: prompt
+            }
+          ],
+          max_tokens: 300,
+          temperature: 0.3
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`GPT-4o-mini API error: ${response.status}`);
+      }
+
+      const data = await response.json();
+      const themeInfo = data.choices[0].message.content.trim();
+
+      console.log('Extracted theme info:', themeInfo);
+      return themeInfo;
+
+    } catch (error) {
+      console.error('Failed to extract theme info with GPT-4o-mini:', error);
+      throw error;
+    }
   }
 
   disconnect(): void {
