@@ -16,28 +16,60 @@ export interface GamePrompts {
 export const GAME_PROMPTS: GamePrompts = {
   mapBackground: 'Top-down view of a mystical forest clearing with ancient trees, stone pathways, and magical elements. Suitable for a 2D game map background, 800x600 dimensions',
 
-  playerSprite: 'Top-down view of a heroic character, knight or adventurer, centered, 32x32 pixel art style, transparent background, suitable for game sprite, the background MUST BE WHITE, Generate only the main object, nothing else',
+  playerSprite: 'Top-down view of a heroic character, knight or adventurer, centered, 32x32 pixel art style, transparent background, suitable for game sprite',
 
   enemySprites: {
-    slime: 'Top-down view of a slime creature, gelatinous monster, 32x32 pixel art style, transparent background, suitable for game sprite, the background MUST BE WHITE, Generate only the main object, nothing else',
-    goblin: 'Top-down view of a goblin warrior, small green creature with weapon, 32x32 pixel art style, transparent background, suitable for game sprite, the background MUST BE WHITE, Generate only the main object, nothing else'
+    slime: 'Top-down view of a slime creature, gelatinous monster, 32x32 pixel art style, transparent background, suitable for game sprite',
+    goblin: 'Top-down view of a goblin warrior, small green creature with weapon, 32x32 pixel art style, transparent background, suitable for game sprite'
   },
 
   treasureSprites: {
-    chest: 'Top-down view of a wooden treasure chest, ornate design, 32x32 pixel art style, transparent background, suitable for game sprite, the background MUST BE WHITE, Generate only the main object, nothing else',
-    sword: 'Top-down view of a magical sword, glowing blade, 32x32 pixel art style, transparent background, suitable for game sprite, the background MUST BE WHITE, Generate only the main object, nothing else',
-    potion: 'Top-down view of a health potion, red liquid in glass bottle, 32x32 pixel art style, transparent background, suitable for game sprite, the background MUST BE WHITE, Generate only the main object, nothing else'
+    chest: 'Top-down view of a wooden treasure chest, ornate design, 32x32 pixel art style, transparent background, suitable for game sprite',
+    sword: 'Top-down view of a magical sword, glowing blade, 32x32 pixel art style, transparent background, suitable for game sprite',
+    potion: 'Top-down view of a health potion, red liquid in glass bottle, 32x32 pixel art style, transparent background, suitable for game sprite'
   },
 
   collisionMap: 'Black and white collision map for the forest clearing, white areas are walkable paths, black areas are obstacles like trees and rocks, top-down view, high contrast'
 };
 
+export const TILE_PROMPTS = {
+  grass: 'Top-down view of grass tile, green grass texture, 32x32 pixel art style, transparent background',
+  stone_floor: 'Top-down view of stone floor tile, gray stone texture, 32x32 pixel art style, transparent background',
+  dirt_path: 'Top-down view of dirt path tile, brown dirt texture, 32x32 pixel art style, transparent background',
+  tree: 'Top-down view of tree tile, large green tree trunk and canopy, 32x32 pixel art style, transparent background',
+  rock: 'Top-down view of rock tile, gray boulder or large stone, 32x32 pixel art style, transparent background',
+  water: 'Top-down view of water tile, blue water surface with small ripples, 32x32 pixel art style, transparent background',
+  wall_stone: 'Top-down view of stone wall tile, thick gray stone wall, 32x32 pixel art style, transparent background',
+  door: 'Top-down view of wooden door tile, brown wooden door in wall, 32x32 pixel art style, transparent background',
+  flower: 'Top-down view of flower patch tile, colorful flowers on grass, 32x32 pixel art style, transparent background',
+  sand: 'Top-down view of sand tile, yellow sand texture, 32x32 pixel art style, transparent background'
+};
+
 export const SINGLE_ASSET_PROMPTS = {
-  player: 'Top-down view of a heroic character, knight or adventurer, centered, 32x32 pixel art style, transparent background, the background MUST BE WHITE, Generate only the main object, nothing else',
-  enemy: 'Top-down view of a fantasy monster or creature, 32x32 pixel art style, transparent background, the background MUST BE WHITE, Generate only the main object, nothing else',
-  treasure: 'Top-down view of a treasure or magical item, 32x32 pixel art style, transparent background, the background MUST BE WHITE, Generate only the main object, nothing else',
+  player: 'Top-down view of a heroic character, knight or adventurer, centered, 32x32 pixel art style, transparent background',
+  enemy: 'Top-down view of a fantasy monster or creature, 32x32 pixel art style, transparent background',
+  treasure: 'Top-down view of a treasure or magical item, 32x32 pixel art style, transparent background',
   map: 'Top-down view of a game world area, fantasy environment, suitable for 2D game background'
 };
+
+export const ROOM_LAYOUT_PROMPT = `Generate a 20x15 tile-based room layout for a fantasy game. Use only these tile symbols:
+
+{{tileSymbols}}
+
+Create an interesting room with:
+- Walls around the edges (#)
+- Some walkable areas (., +, =, s)
+- Strategic obstacles (T, R, W)
+- A door (D) for entry/exit
+- Some decorative elements (F)
+
+Return ONLY a 20x15 grid of symbols, no explanations. Each row should be exactly 20 characters.
+
+Example format:
+####################
+#..................#
+#..T.......R.......#
+etc.`;
 
 export function createThemePrompt(basePrompt: string, mcpSummary: string): string {
   const themeContext = mcpSummary

@@ -174,7 +174,6 @@ export default class GameScene extends Phaser.Scene {
         const tileSprite = this.add.sprite(x, y, tileKey);
         tileSprite.setOrigin(0, 0);
         tileSprite.setDisplaySize(32, 32);
-        tileSprite.setBlendMode(Phaser.BlendModes.MULTIPLY);
 
         this.tileMap.add(tileSprite);
       }
@@ -290,11 +289,10 @@ export default class GameScene extends Phaser.Scene {
     console.log('Player sprite created:', this.player);
     console.log('Player position after creation:', this.player.x, this.player.y);
 
-    // Scale AI-generated sprites to 32x32 and make white pixels transparent
+    // Scale AI-generated sprites to 32x32
     if (this.generatedImages?.playerSprite) {
       this.player.setDisplaySize(32, 32);
-      this.player.setBlendMode(Phaser.BlendModes.MULTIPLY);
-      console.log('Player sprite scaled to 32x32 with transparency');
+      console.log('Player sprite scaled to 32x32');
     }
   }
 
@@ -360,11 +358,10 @@ export default class GameScene extends Phaser.Scene {
           enemyKey
         );
 
-        // Scale AI-generated enemy sprites to 32x32 and make white pixels transparent
+        // Scale AI-generated enemy sprites to 32x32
         if (this.generatedImages?.enemySprites && this.generatedImages.enemySprites[index % this.generatedImages.enemySprites.length]) {
           enemy.setDisplaySize(32, 32);
-          enemy.setBlendMode(Phaser.BlendModes.MULTIPLY);
-          console.log(`Enemy ${index} sprite scaled to 32x32 with transparency`);
+          console.log(`Enemy ${index} sprite scaled to 32x32`);
         }
 
         this.enemies.set(spawnPoint.id, enemy);
@@ -385,10 +382,9 @@ export default class GameScene extends Phaser.Scene {
           treasureKey
         );
 
-        // Scale AI-generated treasure sprites to 32x32 and make white pixels transparent
+        // Scale AI-generated treasure sprites to 32x32
         if (this.generatedImages?.treasureSprites && this.generatedImages.treasureSprites[0]) {
           treasureSprite.setDisplaySize(32, 32);
-          treasureSprite.setBlendMode(Phaser.BlendModes.MULTIPLY);
         }
       }
     });

@@ -1,4 +1,4 @@
-import { GAME_PROMPTS, SINGLE_ASSET_PROMPTS, createThemePrompt } from '../config/prompts';
+import { GAME_PROMPTS, SINGLE_ASSET_PROMPTS, TILE_PROMPTS, ROOM_LAYOUT_PROMPT, createThemePrompt } from '../config/prompts';
 import { TILE_TYPES, GeneratedTiles, RoomLayout } from '../config/tiles';
 
 export interface GeneratedImages {
@@ -286,7 +286,8 @@ export class ImageGenerationService {
     for (const tileType of TILE_TYPES) {
       try {
         console.log(`Generating tile: ${tileType.name}`);
-        const tileUrl = await this.generateImage(tileType.prompt, '1024x1024');
+        const tilePrompt = TILE_PROMPTS[tileType.id as keyof typeof TILE_PROMPTS];
+        const tileUrl = await this.generateImage(tilePrompt, '1024x1024');
         tiles[tileType.id] = tileUrl;
         console.log(`Generated ${tileType.name} tile:`, tileUrl);
       } catch (error) {
@@ -303,24 +304,7 @@ export class ImageGenerationService {
 
       const tileSymbols = TILE_TYPES.map(tile => `${tile.symbol} = ${tile.name} (${tile.walkable ? 'walkable' : 'blocked'})`).join('\n');
 
-      const prompt = `Generate a 20x15 tile-based room layout for a fantasy game. Use only these tile symbols:
-
-${tileSymbols}
-
-Create an interesting room with:
-- Walls around the edges (#)
-- Some walkable areas (., +, =, s)
-- Strategic obstacles (T, R, W)
-- A door (D) for entry/exit
-- Some decorative elements (F)
-
-Return ONLY a 20x15 grid of symbols, no explanations. Each row should be exactly 20 characters.
-
-Example format:
-####################
-#..................#
-#..T.......R.......#
-etc.`;
+      const prompt = ROOM_LAYOUT_PROMPT.replace('{{tileSymbols}}', tileSymbols);
 
       const response = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
