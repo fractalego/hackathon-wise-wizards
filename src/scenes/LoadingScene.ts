@@ -10,7 +10,7 @@ export default class LoadingScene extends Phaser.Scene {
   private progressText: Phaser.GameObjects.Text | null = null;
   private statusText: Phaser.GameObjects.Text | null = null;
   private currentProgress: number = 0;
-  private totalSteps: number = 4; // tiles, room layout, player, enemies, treasures
+  private totalSteps: number = 2; // MCP data, world layout (no image generation needed)
   private generatedImages: GeneratedImages | null = null;
   private mcpSummary: string = '';
 
@@ -22,7 +22,9 @@ export default class LoadingScene extends Phaser.Scene {
 
   create(): void {
     this.createUI();
-    this.startImageGeneration();
+    this.startContentLoading().catch(error => {
+      console.error('Error in startContentLoading:', error);
+    });
   }
 
   private createUI(): void {
@@ -30,7 +32,7 @@ export default class LoadingScene extends Phaser.Scene {
     this.add.rectangle(400, 300, 800, 600, 0x1a1a1a);
 
     // Title
-    this.add.text(400, 150, 'Generating Game Assets', {
+    this.add.text(400, 150, 'Loading Game Content', {
       fontSize: '32px',
       color: '#ffffff',
       fontStyle: 'bold'
@@ -57,7 +59,7 @@ export default class LoadingScene extends Phaser.Scene {
     }).setOrigin(0.5);
 
     // Instructions
-    this.add.text(400, 450, 'Please wait while we generate your personalized game assets', {
+    this.add.text(400, 450, 'Loading theme and generating world layout...', {
       fontSize: '14px',
       color: '#999999'
     }).setOrigin(0.5);
@@ -90,7 +92,7 @@ export default class LoadingScene extends Phaser.Scene {
     this.updateProgressBar();
   }
 
-  private async startImageGeneration(): Promise<void> {
+  private async startContentLoading(): Promise<void> {
     try {
       // Get MCP theme
       this.updateStatus('Connecting to MCP server...');
@@ -119,20 +121,12 @@ export default class LoadingScene extends Phaser.Scene {
         treasureSprites: []
       };
 
-      // Generate tiles
-      this.updateStatus('Generating tile sprites...');
-      try {
-        const tiles = await this.imageGenerator.generateTiles();
-        results.tiles = tiles;
-        console.log('Generated tiles:', Object.keys(tiles));
-        this.incrementProgress();
-        this.updateStatus('Tile sprites generated');
-      } catch (error) {
-        console.error('Failed to generate tiles:', error);
-        this.incrementProgress();
-      }
+      // Skip tile generation - using emojis instead
+      this.updateStatus('Using emoji tiles...');
+      this.incrementProgress();
+      console.log('Skipping tile generation - using theme-based emojis');
 
-      await this.delay(1000);
+      await this.delay(500);
 
       // Generate world layout with connected rooms
       this.updateStatus('Generating world layout...');
@@ -166,46 +160,17 @@ export default class LoadingScene extends Phaser.Scene {
 
       await this.delay(1000); // Increased delay to avoid rate limits
 
-      // Generate enemy sprites
-      const enemyPrompts = [
-        GAME_PROMPTS.enemySprites.slime,
-        GAME_PROMPTS.enemySprites.goblin
-      ];
+      // Use emoji icons for enemies instead of generating images
+      this.updateStatus('Setting up enemy icons...');
+      results.enemySprites = ['👾', '🧌']; // Using emoji icons
+      this.incrementProgress();
+      this.updateStatus('Enemy icons ready');
 
-      for (let i = 0; i < enemyPrompts.length; i++) {
-        this.updateStatus(`Generating enemy ${i + 1}/${enemyPrompts.length}...`);
-        try {
-          const enemyUrl = await this.imageGenerator.generateImage(enemyPrompts[i], '1024x1024');
-          results.enemySprites.push(enemyUrl);
-          this.incrementProgress();
-          this.updateStatus(`Enemy ${i + 1} generated`);
-        } catch (error) {
-          console.error(`Failed to generate enemy sprite ${i + 1}:`, error);
-          this.incrementProgress();
-        }
-        await this.delay(1000); // Increased delay to avoid rate limits
-      }
-
-      // Generate treasure sprites
-      const treasurePrompts = [
-        GAME_PROMPTS.treasureSprites.chest,
-        GAME_PROMPTS.treasureSprites.sword,
-        GAME_PROMPTS.treasureSprites.potion
-      ];
-
-      for (let i = 0; i < treasurePrompts.length; i++) {
-        this.updateStatus(`Generating treasure ${i + 1}/${treasurePrompts.length}...`);
-        try {
-          const treasureUrl = await this.imageGenerator.generateImage(treasurePrompts[i], '1024x1024');
-          results.treasureSprites.push(treasureUrl);
-          this.incrementProgress();
-          this.updateStatus(`Treasure ${i + 1} generated`);
-        } catch (error) {
-          console.error(`Failed to generate treasure sprite ${i + 1}:`, error);
-          this.incrementProgress();
-        }
-        await this.delay(1000); // Increased delay to avoid rate limits
-      }
+      // Use emoji icons for treasures instead of generating images
+      this.updateStatus('Setting up treasure icons...');
+      results.treasureSprites = ['🎁', '⚔️', '🧪']; // Using emoji icons
+      this.incrementProgress();
+      this.updateStatus('Treasure icons ready');
 
 
       this.generatedImages = results;

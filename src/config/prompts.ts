@@ -111,3 +111,23 @@ export const WIZARD_PROMPTS = {
 
 ${webpageContent}`
 };
+
+// Emoji Selection Prompts
+export const EMOJI_PROMPTS = {
+  selectGameEmojis: (theme: string) => `Based on the theme "${theme}", select the most appropriate emojis for a 2D game. Respond with ONLY the following format:
+
+PLAYER: [single emoji representing the main character/hero]
+ENEMY1: [single emoji for first enemy type]
+ENEMY2: [single emoji for second enemy type]
+TREASURE: [single emoji for treasure/collectibles]
+WALL: [single emoji for walls/barriers]
+FLOOR: [single emoji for walkable ground]
+DOOR: [single emoji for doors/portals]
+TREE: [single emoji for trees/obstacles]
+ROCK: [single emoji for rocks/stones]
+WATER: [single emoji for water/liquid]
+FLOWER: [single emoji for decorative elements]
+SAND: [single emoji for sand/desert terrain]
+
+Choose emojis that best represent the theme while being clearly distinguishable in a game context. Prefer emojis that are visually distinct and work well at small sizes.`
+};

@@ -8,12 +8,12 @@ import { WIZARD_PROMPTS } from '../config/prompts';
 
 export default class GameScene extends Phaser.Scene {
   private currentArea: Area | null = null;
-  private player: Phaser.GameObjects.Sprite | null = null;
+  private player: Phaser.GameObjects.Text | null = null;
   private playerData: Player | null = null;
   private lastSafePosition: Position | null = null;
-  private enemies: Map<string, Phaser.GameObjects.Sprite> = new Map();
-  private enemyData: Map<string, { sprite: Phaser.GameObjects.Sprite; type: number; startX: number; startY: number; phase: number }> = new Map();
-  private treasures: Map<string, Phaser.GameObjects.Sprite> = new Map();
+  private enemies: Map<string, Phaser.GameObjects.Text> = new Map();
+  private enemyData: Map<string, { sprite: Phaser.GameObjects.Text; type: number; startX: number; startY: number; phase: number }> = new Map();
+  private treasures: Map<string, Phaser.GameObjects.Text> = new Map();
   private wizards: Map<string, Phaser.GameObjects.Text> = new Map();
   private wizardQuestions: Map<string, { question: string; correctAnswer: string; explanation: string }> = new Map();
   private usedLearningPoints: Set<string> = new Set();
@@ -40,6 +40,7 @@ export default class GameScene extends Phaser.Scene {
   private currentRoomId: string = '';
   private roomLayout: RoomLayout | null = null;
   private tileMap: Phaser.GameObjects.Group | null = null;
+  private themeEmojis: any = null;
 
   constructor() {
     super({ key: 'GameScene' });
@@ -174,36 +175,75 @@ export default class GameScene extends Phaser.Scene {
     });
   }
 
-  private renderTileMap(): void {
-    if (!this.roomLayout || !this.generatedImages?.tiles) return;
+  private async loadThemeEmojis(): Promise<void> {
+    try {
+      // Extract theme from MCP summary
+      let theme = 'Classical Physics';
+      if (this.mcpSummary) {
+        const themeMatch = this.mcpSummary.match(/THEME:\s*(.+?)(?:\n|$)/i);
+        if (themeMatch && themeMatch[1]) {
+          theme = themeMatch[1].trim();
+        }
+      }
+
+      console.log('Loading emojis for theme:', theme);
+      this.themeEmojis = await this.mcpConnector.generateThemeEmojis(theme);
+      console.log('Theme emojis loaded:', this.themeEmojis);
+    } catch (error) {
+      console.error('Failed to load theme emojis:', error);
+      // Use fallback emojis
+      this.themeEmojis = {
+        player: '🧙‍♂️', enemy1: '👹', enemy2: '🐉', treasure: '💰',
+        wall: '🧱', floor: '⬜', door: '🚪', tree: '🌳', rock: '🪨', water: '💧', flower: '🌸', sand: '🟨'
+      };
+    }
+  }
+
+  private renderEmojiTileMap(): void {
+    if (!this.roomLayout || !this.themeEmojis) return;
 
     this.tileMap = this.add.group();
+
+    // Emoji mapping for tile types
+    const emojiMap: { [key: string]: string } = {
+      '#': this.themeEmojis.wall || '🧱',      // Wall
+      '.': this.themeEmojis.floor || '⬜',     // Floor
+      'D': this.themeEmojis.door || '🚪',      // Door
+      'T': this.themeEmojis.tree || '🌳',      // Tree
+      'R': this.themeEmojis.rock || '🪨',      // Rock
+      'W': this.themeEmojis.water || '💧',     // Water
+      'F': this.themeEmojis.flower || '🌸',    // Flower
+      '+': this.themeEmojis.floor || '⬜',     // Dirt path (use floor)
+      '=': this.themeEmojis.floor || '⬜',     // Stone floor
+      's': this.themeEmojis.sand || '🟨',      // Sand
+    };
 
     for (let row = 0; row < this.roomLayout.height; row++) {
       for (let col = 0; col < this.roomLayout.width; col++) {
         const tileSymbol = this.roomLayout.tiles[row]?.[col];
         if (!tileSymbol) continue;
 
-        const tileType = getTileBySymbol(tileSymbol);
-        if (!tileType) continue;
+        const emoji = emojiMap[tileSymbol];
+        if (!emoji) continue;
 
-        const tileUrl = this.generatedImages.tiles[tileType.id];
-        if (!tileUrl) continue;
+        const x = col * 32 + 16; // Center in tile
+        const y = row * 32 + 16;
 
-        const x = col * 32;
-        const y = row * 32;
+        const tileText = this.add.text(x, y, emoji, {
+          fontSize: '24px'
+        }).setOrigin(0.5, 0.5)
+          .setDepth(1);  // Tiles are at depth 1, player is at depth 100
 
-        const tileKey = `tile_${tileType.id}`;
-        const tileSprite = this.add.sprite(x, y, tileKey);
-        tileSprite.setOrigin(0, 0);
-        tileSprite.setDisplaySize(32, 32);
-        tileSprite.setDepth(1);  // Tiles are at depth 1, player is at depth 100
-
-        this.tileMap.add(tileSprite);
+        this.tileMap.add(tileText);
       }
     }
 
-    console.log(`Rendered tile map: ${this.roomLayout.width}x${this.roomLayout.height} tiles`);
+    console.log(`Rendered emoji tile map: ${this.roomLayout.width}x${this.roomLayout.height} tiles`);
+  }
+
+  private renderTileMap(): void {
+    // Legacy method - now just calls emoji version
+    this.renderEmojiTileMap();
   }
 
   private setupTileBasedCollision(): void {
@@ -229,12 +269,15 @@ export default class GameScene extends Phaser.Scene {
   async create(): Promise<void> {
     if (!this.currentArea) return;
 
-    // Render tile map or fallback to background image
-    if (this.roomLayout && this.generatedImages?.tiles) {
-      this.renderTileMap();
+    // Get theme-based emojis first
+    await this.loadThemeEmojis();
+
+    // Render tile map using emojis
+    if (this.roomLayout) {
+      this.renderEmojiTileMap();
       this.setupTileBasedCollision();
     } else {
-      // Fallback to background image
+      // Fallback to background image (if needed)
       const backgroundKey = (this.generatedImages?.mapBackground) ? 'ai_background' : 'background';
       this.backgroundImage = this.add.image(0, 0, backgroundKey).setOrigin(0, 0);
 
@@ -319,8 +362,7 @@ export default class GameScene extends Phaser.Scene {
       abilities: []
     };
 
-    const playerKey = (this.generatedImages?.playerSprite) ? 'ai_player' : 'player';
-    console.log('Setting up player with key:', playerKey);
+    console.log('Setting up player with emoji');
     console.log('Player spawn position:', spawnPosition);
     console.log('Room layout size:', this.roomLayout ? `${this.roomLayout.width}x${this.roomLayout.height}` : 'none');
 
@@ -333,11 +375,14 @@ export default class GameScene extends Phaser.Scene {
       console.log(`Spawn tile at (${tileX}, ${tileY}): symbol="${tileSymbol}", type="${tileType?.name}", walkable=${tileType?.walkable}`);
     }
 
-    this.player = this.add.sprite(
+    // Use emoji for player
+    const playerEmoji = this.themeEmojis?.player || '🧙‍♂️';
+    this.player = this.add.text(
       spawnPosition.x,
       spawnPosition.y,
-      playerKey
-    );
+      playerEmoji,
+      { fontSize: '24px' }
+    ).setOrigin(0.5, 0.5);
 
     // Set player depth to ensure it's above tiles
     this.player.setDepth(100);
@@ -349,11 +394,7 @@ export default class GameScene extends Phaser.Scene {
     console.log('Player position after creation:', this.player.x, this.player.y);
     console.log('Initial safe position saved:', this.lastSafePosition);
 
-    // Scale AI-generated sprites to 32x32
-    if (this.generatedImages?.playerSprite) {
-      this.player.setDisplaySize(32, 32);
-      console.log('Player sprite scaled to 32x32');
-    }
+    console.log('Player emoji created:', playerEmoji);
   }
 
   private findWalkableSpawnPosition(): Position {
@@ -432,31 +473,25 @@ export default class GameScene extends Phaser.Scene {
 
     enemySpawnPoints.forEach((spawnPoint, index) => {
       // Determine enemy type - cycle through available types
-      const numEnemyTypes = this.generatedImages?.enemySprites?.length || 2;
-      const enemyTypeIndex = index % numEnemyTypes;
+      const enemyTypeIndex = index % 2; // We have 2 enemy emojis
+      const enemyEmoji = enemyTypeIndex === 0
+        ? (this.themeEmojis?.enemy1 || '👹')
+        : (this.themeEmojis?.enemy2 || '🐉');
 
-      const enemyKey = (this.generatedImages?.enemySprites && this.generatedImages.enemySprites[enemyTypeIndex])
-        ? `ai_enemy_${enemyTypeIndex}`
-        : 'enemy';
-
-      console.log(`Setting up enemy ${index} with type ${enemyTypeIndex} and key:`, enemyKey);
-      console.log(`Enemy sprite URL:`, this.generatedImages?.enemySprites?.[enemyTypeIndex]);
+      console.log(`Setting up enemy ${index} with type ${enemyTypeIndex} and emoji:`, enemyEmoji);
       console.log(`Enemy spawn position:`, spawnPoint.position);
 
-      const enemy = this.add.sprite(
+      const enemy = this.add.text(
         spawnPoint.position.x,
         spawnPoint.position.y,
-        enemyKey
-      );
+        enemyEmoji,
+        { fontSize: '24px' }
+      ).setOrigin(0.5, 0.5);
 
       // Set enemy depth to appear above tiles but below player
       enemy.setDepth(50); // Tiles are at 1, enemies at 50, player at 100
 
-      // Scale AI-generated enemy sprites to 32x32
-      if (this.generatedImages?.enemySprites && this.generatedImages.enemySprites[enemyTypeIndex]) {
-        enemy.setDisplaySize(32, 32);
-        console.log(`Enemy ${index} sprite scaled to 32x32`);
-      }
+      console.log(`Enemy ${index} emoji created:`, enemyEmoji);
 
       // Store enemy data with movement type and starting position
       this.enemyData.set(spawnPoint.id, {
@@ -501,23 +536,17 @@ export default class GameScene extends Phaser.Scene {
 
     for (let i = 0; i < Math.min(numTreasures, shuffledTiles.length); i++) {
       const position = shuffledTiles[i];
-      const treasureKey = (this.generatedImages?.treasureSprites && this.generatedImages.treasureSprites[0])
-        ? `ai_treasure_0`
-        : 'chest';
+      const treasureEmoji = this.themeEmojis?.treasure || '💰';
 
-      const treasureSprite = this.add.sprite(
+      const treasureSprite = this.add.text(
         position.x,
         position.y,
-        treasureKey
-      );
+        treasureEmoji,
+        { fontSize: '24px' }
+      ).setOrigin(0.5, 0.5);
 
       // Set depth above tiles but below player
       treasureSprite.setDepth(25);
-
-      // Scale AI-generated treasure sprites to 32x32
-      if (this.generatedImages?.treasureSprites && this.generatedImages.treasureSprites[0]) {
-        treasureSprite.setDisplaySize(32, 32);
-      }
 
       // Add glow animation - alpha pulsing up and down
       this.tweens.add({
@@ -606,19 +635,13 @@ export default class GameScene extends Phaser.Scene {
 
     this.currentArea.interactables.forEach((interactable, index) => {
       if (interactable.type === 'chest') {
-        const treasureKey = (this.generatedImages?.treasureSprites && this.generatedImages.treasureSprites[0])
-          ? `ai_treasure_0`
-          : 'chest';
-        const treasureSprite = this.add.sprite(
+        const treasureEmoji = this.themeEmojis?.treasure || '💰';
+        const treasureSprite = this.add.text(
           interactable.position.x,
           interactable.position.y,
-          treasureKey
-        );
-
-        // Scale AI-generated treasure sprites to 32x32
-        if (this.generatedImages?.treasureSprites && this.generatedImages.treasureSprites[0]) {
-          treasureSprite.setDisplaySize(32, 32);
-        }
+          treasureEmoji,
+          { fontSize: '24px' }
+        ).setOrigin(0.5, 0.5);
       }
     });
   }
@@ -762,7 +785,7 @@ export default class GameScene extends Phaser.Scene {
     });
   }
 
-  private async collectTreasure(treasureId: string, treasureSprite: Phaser.GameObjects.Sprite): Promise<void> {
+  private async collectTreasure(treasureId: string, treasureSprite: Phaser.GameObjects.Text): Promise<void> {
     // Remove treasure from map
     this.treasures.delete(treasureId);
     treasureSprite.destroy();

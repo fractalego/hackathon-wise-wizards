@@ -1,4 +1,4 @@
-import { MCP_PROMPTS } from '../config/prompts';
+import { MCP_PROMPTS, EMOJI_PROMPTS } from '../config/prompts';
 
 export class MCPConnector {
   private baseUrl: string;
@@ -7,6 +7,7 @@ export class MCPConnector {
   private openaiApiKey: string;
   private webpageCache: Map<string, string> = new Map();
   private themeCache: Map<string, string> = new Map();
+  private emojiCache: Map<string, any> = new Map();
 
   constructor(baseUrl: string = 'http://localhost:8000') {
     this.baseUrl = baseUrl;
@@ -205,14 +206,138 @@ export class MCPConnector {
     return Math.abs(hash).toString(36);
   }
 
+  async generateThemeEmojis(theme: string): Promise<any> {
+    // Check emoji cache first
+    if (this.emojiCache.has(theme)) {
+      console.log('Cache HIT: Using cached emojis for theme:', theme);
+      return this.emojiCache.get(theme)!;
+    }
+
+    // Check localStorage cache
+    const cacheKey = `emoji_theme_${theme.replace(/\s+/g, '_')}`;
+    try {
+      const cachedEmojis = localStorage.getItem(cacheKey);
+      if (cachedEmojis) {
+        const parsedEmojis = JSON.parse(cachedEmojis);
+        this.emojiCache.set(theme, parsedEmojis);
+        console.log('Cache HIT: Using cached emojis from localStorage for theme:', theme);
+        return parsedEmojis;
+      }
+    } catch (error) {
+      console.warn('Error reading emoji cache:', error);
+    }
+
+    try {
+      console.log('Generating theme-based emojis with GPT-4o-mini for theme:', theme);
+
+      const prompt = EMOJI_PROMPTS.selectGameEmojis(theme);
+
+      const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${this.openaiApiKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          model: 'gpt-4o-mini',
+          messages: [{
+            role: 'user',
+            content: prompt
+          }],
+          max_tokens: 200,
+          temperature: 0.3
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`GPT-4o-mini API error: ${response.status}`);
+      }
+
+      const data = await response.json();
+      const emojiResponse = data.choices[0].message.content.trim();
+
+      console.log('Raw emoji response:', emojiResponse);
+
+      // Parse the emoji response
+      const emojis = this.parseEmojiResponse(emojiResponse, theme);
+
+      // Cache the results
+      this.emojiCache.set(theme, emojis);
+      try {
+        localStorage.setItem(cacheKey, JSON.stringify(emojis));
+        console.log('Emojis cached for theme:', theme);
+      } catch (cacheError) {
+        console.warn('Failed to cache emojis:', cacheError);
+      }
+
+      return emojis;
+
+    } catch (error) {
+      console.error('Failed to generate theme emojis:', error);
+      // Return fallback emojis
+      return this.getFallbackEmojis(theme);
+    }
+  }
+
+  private parseEmojiResponse(response: string, theme: string): any {
+    const emojis: any = {};
+    const lines = response.split('\n');
+
+    for (const line of lines) {
+      const match = line.match(/^(\w+):\s*(.+)$/);
+      if (match) {
+        const [, key, emoji] = match;
+        emojis[key.toLowerCase()] = emoji.trim();
+      }
+    }
+
+    console.log('Parsed emojis for theme', theme, ':', emojis);
+    return emojis;
+  }
+
+  private getFallbackEmojis(theme: string): any {
+    // Theme-based fallback emojis
+    const fallbacks: { [key: string]: any } = {
+      'physics': {
+        player: '⚛️', enemy1: '🌪️', enemy2: '⚡', treasure: '🔬',
+        wall: '🧱', floor: '⬜', door: '🚪', tree: '🌳', rock: '🪨', water: '💧', flower: '🌸', sand: '🟨'
+      },
+      'biology': {
+        player: '🧬', enemy1: '🦠', enemy2: '🐛', treasure: '🧪',
+        wall: '🌿', floor: '🟢', door: '🚪', tree: '🌳', rock: '🪨', water: '💧', flower: '🌸', sand: '🟨'
+      },
+      'chemistry': {
+        player: '⚗️', enemy1: '💥', enemy2: '🧪', treasure: '💎',
+        wall: '🧱', floor: '⬜', door: '🚪', tree: '🌳', rock: '🪨', water: '💧', flower: '🌸', sand: '🟨'
+      },
+      'default': {
+        player: '🧙‍♂️', enemy1: '👹', enemy2: '🐉', treasure: '💰',
+        wall: '🧱', floor: '⬜', door: '🚪', tree: '🌳', rock: '🪨', water: '💧', flower: '🌸', sand: '🟨'
+      }
+    };
+
+    // Find best match or use default
+    const lowerTheme = theme.toLowerCase();
+    for (const [key, emojis] of Object.entries(fallbacks)) {
+      if (lowerTheme.includes(key)) {
+        console.log(`Using fallback emojis for theme containing "${key}"`);
+        return emojis;
+      }
+    }
+
+    console.log('Using default fallback emojis');
+    return fallbacks.default;
+  }
+
   clearCache(): void {
     this.webpageCache.clear();
     this.themeCache.clear();
+    this.emojiCache.clear();
 
     // Also clear GPT cache
     try {
       const allKeys = Object.keys(localStorage);
-      const gptKeys = allKeys.filter(key => key.startsWith('gpt_theme_'));
+      const gptKeys = allKeys.filter(key => key.startsWith('gpt_theme_') || key.startsWith('emoji_theme_'));
       gptKeys.forEach(key => localStorage.removeItem(key));
       console.log(`Cleared ${gptKeys.length} GPT-4o-mini cached results`);
     } catch (error) {
