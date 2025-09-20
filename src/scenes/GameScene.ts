@@ -492,10 +492,12 @@ export default class GameScene extends Phaser.Scene {
       }
 
       // Add scaling animation - pulse between 0.99 and 1.01 scale (1% variation)
+      // Start from current scale and animate from there
+      treasureSprite.setScale(1.0); // Set base scale
       this.tweens.add({
         targets: treasureSprite,
-        scaleX: 1.01,
-        scaleY: 1.01,
+        scaleX: { from: 0.99, to: 1.01 },
+        scaleY: { from: 0.99, to: 1.01 },
         duration: 1000,
         ease: 'Sine.easeInOut',
         yoyo: true,

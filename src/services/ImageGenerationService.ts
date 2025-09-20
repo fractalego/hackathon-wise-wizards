@@ -145,11 +145,21 @@ export class ImageGenerationService {
 
   private clearOldCache(): void {
     try {
-      // Remove oldest cached images (simple FIFO by removing first 10 cache entries)
+      // Remove more cached images to make room (remove 50% of cache)
       const cacheKeys = Object.keys(localStorage).filter(key => key.startsWith('img_cache_'));
-      const keysToRemove = cacheKeys.slice(0, Math.min(10, cacheKeys.length));
-      keysToRemove.forEach(key => localStorage.removeItem(key));
-      console.log(`Cleared ${keysToRemove.length} old cached images`);
+      const halfCacheSize = Math.ceil(cacheKeys.length / 2);
+      const keysToRemove = cacheKeys.slice(0, halfCacheSize);
+
+      let freedSpace = 0;
+      keysToRemove.forEach(key => {
+        const item = localStorage.getItem(key);
+        if (item) {
+          freedSpace += item.length;
+        }
+        localStorage.removeItem(key);
+      });
+
+      console.log(`Cleared ${keysToRemove.length} old cached images, freed ~${(freedSpace / (1024 * 1024)).toFixed(2)} MB`);
     } catch (error) {
       console.warn('Error clearing cache:', error);
     }

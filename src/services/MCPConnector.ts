@@ -1,6 +1,7 @@
 export class MCPConnector {
   private baseUrl: string;
   private sseEndpoint: string;
+  private toolEndpoint: string;
   private openaiApiKey: string;
   private webpageCache: Map<string, string> = new Map();
   private themeCache: Map<string, string> = new Map();
@@ -8,6 +9,7 @@ export class MCPConnector {
   constructor(baseUrl: string = 'http://localhost:8000') {
     this.baseUrl = baseUrl;
     this.sseEndpoint = `${baseUrl}/sse`;
+    this.toolEndpoint = `${baseUrl}/tools/fetch_webpage`;
     this.openaiApiKey = process.env.OPENAI_TOKEN || '';
   }
 
@@ -57,82 +59,50 @@ export class MCPConnector {
       return this.webpageCache.get(cacheKey)!;
     }
 
-    return new Promise((resolve, reject) => {
-      console.log('Creating SSE connection to MCP server...');
-      const eventSource = new EventSource(this.sseEndpoint);
+    try {
+      console.log('Calling MCP tool endpoint...');
 
-      let messageReceived = false;
-      const timeout = setTimeout(() => {
-        if (!messageReceived) {
-          eventSource.close();
-          reject(new Error('Timeout waiting for MCP response'));
-        }
-      }, 10000);
-
-      eventSource.onopen = () => {
-        console.log('SSE connection opened, sending fetch_webpage tool call...');
-
-        // Send the fetch_webpage tool call request
-        const request = {
-          jsonrpc: '2.0',
-          method: 'tools/call',
-          params: {
-            name: 'fetch_webpage',
-            arguments: {}
-          },
-          id: Date.now()
-        };
-
-        fetch(this.baseUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(request)
-        }).catch(error => {
-          console.log('POST request failed:', error);
-        });
+      // Call the fetch_webpage tool with hardcoded URL
+      const requestBody = {
+        url: "https://docs.dedaluslabs.ai/server-guidelines"
       };
 
-      eventSource.onmessage = (event) => {
-        console.log('Received SSE message from fetch_webpage');
-        messageReceived = true;
-        clearTimeout(timeout);
+      console.log('Sending tool call to:', this.toolEndpoint);
+      console.log('Tool call payload:', requestBody);
 
-        try {
-          const data = JSON.parse(event.data);
+      const response = await fetch(this.toolEndpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(requestBody)
+      });
 
-          if (data.result && data.result.content) {
-            const content = data.result.content[0].text;
-            // Cache the webpage content
-            this.webpageCache.set(cacheKey, content);
-            console.log('Webpage content cached for future use');
-            eventSource.close();
-            resolve(content);
-          } else if (data.text) {
-            // Cache the webpage content
-            this.webpageCache.set(cacheKey, data.text);
-            console.log('Webpage content cached for future use');
-            eventSource.close();
-            resolve(data.text);
-          }
-        } catch (parseError) {
-          // If it's not JSON, treat it as plain text
-          const content = event.data;
-          // Cache the webpage content
-          this.webpageCache.set(cacheKey, content);
-          console.log('Webpage content cached for future use');
-          eventSource.close();
-          resolve(content);
-        }
-      };
+      console.log('HTTP response status:', response.status);
+      console.log('HTTP response content-type:', response.headers.get('content-type'));
 
-      eventSource.onerror = (error) => {
-        clearTimeout(timeout);
-        eventSource.close();
-        reject(new Error('Failed to fetch webpage content from MCP server'));
-      };
-    });
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('HTTP error response:', errorText);
+        throw new Error(`HTTP ${response.status}: ${errorText}`);
+      }
+
+      const responseData = await response.json();
+      console.log('Parsed response data:', responseData);
+
+      if (responseData.success && responseData.content) {
+        const content = responseData.content;
+        console.log('Extracted content from MCP response:', content.substring(0, 200) + '...');
+        this.webpageCache.set(cacheKey, content);
+        return content;
+      } else {
+        throw new Error('Invalid response format from MCP server');
+      }
+
+    } catch (error) {
+      console.error('MCP tool call failed:', error);
+      throw new Error('Failed to fetch webpage content from MCP server');
+    }
   }
 
   private async extractThemeInfo(webpageContent: string): Promise<string> {
