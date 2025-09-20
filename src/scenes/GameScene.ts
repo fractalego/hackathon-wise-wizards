@@ -338,6 +338,20 @@ export default class GameScene extends Phaser.Scene {
       console.log('Current theme emojis:', this.themeEmojis);
       console.log('MCP Summary:', this.mcpSummary);
     };
+
+    // Expose sound effect testing functions to console
+    (window as any).testEnemyHitSound = () => {
+      this.speechService.playEnemyHitSound();
+      console.log('🔊 Playing enemy hit sound effect');
+    };
+    (window as any).testTreasureFoundSound = () => {
+      this.speechService.playTreasureFoundSound();
+      console.log('🔊 Playing treasure found sound effect');
+    };
+    (window as any).testWizardSpeech = (text: string = 'Welcome to the magical realm!') => {
+      this.speechService.speakWizardText(text);
+      console.log('🎙️ Testing wizard speech:', text);
+    };
     (window as any).forceEmojiVariation = () => {
       localStorage.setItem('force_emoji_variation', 'true');
       console.log('🎲 Emoji variation forced - reload to see different emojis each time');
@@ -796,6 +810,10 @@ export default class GameScene extends Phaser.Scene {
 
       if (distance < collisionDistance) {
         console.log(`Player collided with enemy ${enemyId} (type ${enemyInfo.type})! Respawning...`);
+
+        // Play enemy hit sound effect
+        this.speechService.playEnemyHitSound();
+
         this.respawnPlayer();
       }
     });
@@ -844,6 +862,9 @@ export default class GameScene extends Phaser.Scene {
   }
 
   private async collectTreasure(treasureId: string, treasureSprite: Phaser.GameObjects.Text): Promise<void> {
+    // Play treasure found sound effect
+    this.speechService.playTreasureFoundSound();
+
     // Remove treasure from map
     this.treasures.delete(treasureId);
     treasureSprite.destroy();

@@ -3,6 +3,7 @@ export class SpeechService {
   private isEnabled: boolean = true;
   private currentAudio: HTMLAudioElement | null = null;
   private apiKey: string;
+  private soundEffects: Map<string, string> = new Map(); // Cache for sound effects
 
   constructor() {
     // Access environment variable through webpack's DefinePlugin
@@ -19,6 +20,25 @@ export class SpeechService {
         : '***';
       console.log('🎙️ ElevenLabs speech service initialized with key:', maskedKey);
       console.log('🔑 Key length:', this.apiKey.length);
+
+      // Generate sound effects on initialization
+      this.initializeSoundEffects();
+    }
+  }
+
+  private async initializeSoundEffects(): Promise<void> {
+    try {
+      console.log('🎵 Generating game sound effects...');
+
+      // Generate enemy contact sound effect
+      await this.generateSoundEffect('enemy_hit', 'Ouch! Ah! Ow!');
+
+      // Generate treasure collection sound effect
+      await this.generateSoundEffect('treasure_found', 'Ding! Sparkle! Chime!');
+
+      console.log('✨ Sound effects ready!');
+    } catch (error) {
+      console.warn('⚠️ Could not generate sound effects:', error);
     }
   }
 
@@ -160,6 +180,93 @@ export class SpeechService {
   async speakWizardText(text: string): Promise<void> {
     const cleanedText = this.cleanTextForSpeech(text);
     await this.speak(cleanedText);
+  }
+
+  private async generateSoundEffect(effectName: string, soundText: string): Promise<void> {
+    if (!this.isEnabled || !this.apiKey) {
+      return;
+    }
+
+    try {
+      console.log(`🔊 Generating ${effectName} sound effect...`);
+
+      // Generate audio with specific settings for sound effects
+      const audioBlob = await this.generateSpeechEffect(soundText);
+      const audioUrl = URL.createObjectURL(audioBlob);
+
+      // Cache the sound effect
+      this.soundEffects.set(effectName, audioUrl);
+
+      console.log(`✅ ${effectName} sound effect generated and cached`);
+    } catch (error) {
+      console.error(`❌ Failed to generate ${effectName} sound effect:`, error);
+    }
+  }
+
+  private async generateSpeechEffect(text: string): Promise<Blob> {
+    const url = `https://api.elevenlabs.io/v1/text-to-speech/${this.voiceId}`;
+
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Accept': 'audio/mpeg',
+        'Content-Type': 'application/json',
+        'xi-api-key': this.apiKey
+      },
+      body: JSON.stringify({
+        text: text,
+        model_id: 'eleven_multilingual_v2',
+        voice_settings: {
+          stability: 0.3,      // Lower stability for more expressive sound effects
+          similarity_boost: 0.3, // Lower similarity for more varied sounds
+          style: 0.8,          // Higher style for more dramatic effect
+          use_speaker_boost: true
+        }
+      })
+    });
+
+    if (!response.ok) {
+      throw new Error(`ElevenLabs API error: ${response.status}`);
+    }
+
+    return await response.blob();
+  }
+
+  async playSoundEffect(effectName: string): Promise<void> {
+    if (!this.isEnabled || !this.soundEffects.has(effectName)) {
+      return;
+    }
+
+    try {
+      const audioUrl = this.soundEffects.get(effectName)!;
+      const audio = new Audio(audioUrl);
+
+      // Don't stop current speech for sound effects
+      audio.volume = 0.7; // Slightly quieter than speech
+      await audio.play();
+
+      console.log(`🔊 Played ${effectName} sound effect`);
+    } catch (error) {
+      console.warn(`Could not play ${effectName} sound effect:`, error);
+    }
+  }
+
+  // Public methods for game events
+  async playEnemyHitSound(): Promise<void> {
+    await this.playSoundEffect('enemy_hit');
+  }
+
+  async playTreasureFoundSound(): Promise<void> {
+    await this.playSoundEffect('treasure_found');
+  }
+
+  // Clear sound effects cache
+  clearSoundEffects(): void {
+    this.soundEffects.forEach(url => {
+      URL.revokeObjectURL(url);
+    });
+    this.soundEffects.clear();
+    console.log('🧹 Sound effects cache cleared');
   }
 }
 
