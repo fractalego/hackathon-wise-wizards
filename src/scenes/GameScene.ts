@@ -2287,7 +2287,13 @@ export default class GameScene extends Phaser.Scene {
       return;
     }
 
-    console.log('ESC: No popups to close');
+    // If no popups are open, stop any playing sounds
+    if (this.speechService.isEnabledSpeech()) {
+      console.log('ESC: Stopping any playing sounds');
+      this.speechService.stopSpeaking();
+    } else {
+      console.log('ESC: No popups to close');
+    }
   }
 
 }
