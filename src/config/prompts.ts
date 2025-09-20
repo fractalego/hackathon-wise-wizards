@@ -79,9 +79,9 @@ Example format:
 #........E.........#
 etc.`;
 
-export function createThemePrompt(basePrompt: string, mcpSummary: string): string {
-  const themeContext = mcpSummary
-    ? `Based on this theme: "${mcpSummary.substring(0, 200)}..."`
+export function createThemePrompt(basePrompt: string, theme: string): string {
+  const themeContext = theme
+    ? `Based on this theme: "${theme}"`
     : "In a classical physics-inspired fantasy settings";
 
   return `${themeContext}. ${basePrompt}. Digital art style, game asset, clean background, high quality, detailed. You are given a heatmap of where the character cannot move. Please use the heatmap to generate a relevant background image`;

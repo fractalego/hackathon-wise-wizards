@@ -2,6 +2,8 @@ export class MCPConnector {
   private baseUrl: string;
   private sseEndpoint: string;
   private openaiApiKey: string;
+  private webpageCache: Map<string, string> = new Map();
+  private themeCache: Map<string, string> = new Map();
 
   constructor(baseUrl: string = 'http://localhost:8000') {
     this.baseUrl = baseUrl;
@@ -10,14 +12,26 @@ export class MCPConnector {
   }
 
   async getSummary(): Promise<string> {
+    const cacheKey = `${this.baseUrl}_fetch_webpage`;
+
     try {
       console.log('Fetching webpage content from MCP server...');
 
-      // Step 1: Get webpage content from MCP server
+      // Check theme cache first
+      if (this.themeCache.has(cacheKey)) {
+        console.log('Cache HIT: Using cached theme info');
+        return this.themeCache.get(cacheKey)!;
+      }
+
+      // Step 1: Get webpage content from MCP server (with caching)
       const webpageContent = await this.fetchWebpageContent();
 
       // Step 2: Process with GPT-4o-mini to extract theme information
       const themeInfo = await this.extractThemeInfo(webpageContent);
+
+      // Cache the processed theme info
+      this.themeCache.set(cacheKey, themeInfo);
+      console.log('Theme info cached for future use');
 
       return themeInfo;
 
@@ -35,6 +49,14 @@ export class MCPConnector {
   }
 
   private async fetchWebpageContent(): Promise<string> {
+    const cacheKey = `${this.baseUrl}_webpage_content`;
+
+    // Check webpage content cache first
+    if (this.webpageCache.has(cacheKey)) {
+      console.log('Cache HIT: Using cached webpage content');
+      return this.webpageCache.get(cacheKey)!;
+    }
+
     return new Promise((resolve, reject) => {
       console.log('Creating SSE connection to MCP server...');
       const eventSource = new EventSource(this.sseEndpoint);
@@ -81,16 +103,27 @@ export class MCPConnector {
           const data = JSON.parse(event.data);
 
           if (data.result && data.result.content) {
+            const content = data.result.content[0].text;
+            // Cache the webpage content
+            this.webpageCache.set(cacheKey, content);
+            console.log('Webpage content cached for future use');
             eventSource.close();
-            resolve(data.result.content[0].text);
+            resolve(content);
           } else if (data.text) {
+            // Cache the webpage content
+            this.webpageCache.set(cacheKey, data.text);
+            console.log('Webpage content cached for future use');
             eventSource.close();
             resolve(data.text);
           }
         } catch (parseError) {
           // If it's not JSON, treat it as plain text
+          const content = event.data;
+          // Cache the webpage content
+          this.webpageCache.set(cacheKey, content);
+          console.log('Webpage content cached for future use');
           eventSource.close();
-          resolve(event.data);
+          resolve(content);
         }
       };
 
@@ -150,6 +183,30 @@ Format your response exactly as shown above with those labels.`;
       console.error('Failed to extract theme info with GPT-4o-mini:', error);
       throw error;
     }
+  }
+
+  async getTheme(): Promise<string> {
+    try {
+      const fullThemeInfo = await this.getSummary();
+
+      // Extract just the THEME part from the structured response
+      const themeMatch = fullThemeInfo.match(/THEME:\s*(.+?)(?:\n|$)/i);
+      if (themeMatch && themeMatch[1]) {
+        return themeMatch[1].trim();
+      }
+
+      // Fallback to classical physics if no theme found
+      return "Classical Physics";
+    } catch (error) {
+      console.error('Failed to get theme:', error);
+      return "Classical Physics";
+    }
+  }
+
+  clearCache(): void {
+    this.webpageCache.clear();
+    this.themeCache.clear();
+    console.log('MCP cache cleared');
   }
 
   disconnect(): void {

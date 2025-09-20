@@ -92,14 +92,14 @@ export default class LoadingScene extends Phaser.Scene {
 
   private async startImageGeneration(): Promise<void> {
     try {
-      // Get MCP summary
+      // Get MCP theme
       this.updateStatus('Connecting to MCP server...');
       try {
-        this.mcpSummary = await this.mcpConnector.getSummary();
+        this.mcpSummary = await this.mcpConnector.getTheme();
         this.imageGenerator.setMCPSummary(this.mcpSummary);
         this.updateStatus('Theme loaded successfully');
       } catch (error) {
-        console.error('Failed to get MCP summary:', error);
+        console.error('Failed to get MCP theme:', error);
         this.mcpSummary = 'Default fantasy adventure theme';
         this.imageGenerator.setMCPSummary(this.mcpSummary);
         this.updateStatus('Using default theme');

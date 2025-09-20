@@ -11,6 +11,7 @@ export default class GameScene extends Phaser.Scene {
   private playerData: Player | null = null;
   private lastSafePosition: Position | null = null;
   private enemies: Map<string, Phaser.GameObjects.Sprite> = new Map();
+  private treasures: Map<string, Phaser.GameObjects.Sprite> = new Map();
   private collisionService: CollisionService;
   private mcpConnector: MCPConnector;
   private imageGenerator: ImageGenerationService;
@@ -233,6 +234,7 @@ export default class GameScene extends Phaser.Scene {
 
     this.setupPlayer();
     this.setupEnemies();
+    this.setupTreasures();
     this.setupInteractables();
 
     this.cursors = this.input.keyboard!.createCursorKeys();
@@ -428,6 +430,71 @@ export default class GameScene extends Phaser.Scene {
     });
   }
 
+  private setupTreasures(): void {
+    if (!this.roomLayout) return;
+
+    // Clear existing treasures
+    this.treasures.forEach(treasure => treasure.destroy());
+    this.treasures.clear();
+
+    // Find walkable floor tiles to place treasures randomly
+    const floorTiles: Position[] = [];
+
+    for (let row = 1; row < this.roomLayout.height - 1; row++) {
+      for (let col = 1; col < this.roomLayout.width - 1; col++) {
+        const tileSymbol = this.roomLayout.tiles[row]?.[col];
+        // Place treasures on walkable floor tiles (., +, =, s)
+        if (tileSymbol === '.' || tileSymbol === '+' || tileSymbol === '=' || tileSymbol === 's') {
+          floorTiles.push({
+            x: col * 32 + 16,
+            y: row * 32 + 16
+          });
+        }
+      }
+    }
+
+    // Place 2-4 treasure chests randomly
+    const numTreasures = 2 + Math.floor(Math.random() * 3);
+    const shuffledTiles = [...floorTiles].sort(() => Math.random() - 0.5);
+
+    for (let i = 0; i < Math.min(numTreasures, shuffledTiles.length); i++) {
+      const position = shuffledTiles[i];
+      const treasureKey = (this.generatedImages?.treasureSprites && this.generatedImages.treasureSprites[0])
+        ? `ai_treasure_0`
+        : 'chest';
+
+      const treasureSprite = this.add.sprite(
+        position.x,
+        position.y,
+        treasureKey
+      );
+
+      // Set depth above tiles but below player
+      treasureSprite.setDepth(25);
+
+      // Scale AI-generated treasure sprites to 32x32
+      if (this.generatedImages?.treasureSprites && this.generatedImages.treasureSprites[0]) {
+        treasureSprite.setDisplaySize(32, 32);
+      }
+
+      // Add scaling animation - pulse between 0.9 and 1.1 scale
+      this.tweens.add({
+        targets: treasureSprite,
+        scaleX: 1.1,
+        scaleY: 1.1,
+        duration: 1000,
+        ease: 'Sine.easeInOut',
+        yoyo: true,
+        repeat: -1
+      });
+
+      this.treasures.set(`treasure_${i}`, treasureSprite);
+      console.log(`Treasure ${i} placed at (${position.x}, ${position.y})`);
+    }
+
+    console.log(`Placed ${this.treasures.size} treasure chests in room`);
+  }
+
   private setupInteractables(): void {
     if (!this.currentArea) return;
 
@@ -619,6 +686,10 @@ export default class GameScene extends Phaser.Scene {
     this.enemies.forEach(enemy => enemy.destroy());
     this.enemies.clear();
 
+    // Destroy treasure sprites
+    this.treasures.forEach(treasure => treasure.destroy());
+    this.treasures.clear();
+
     if (this.tileMap) {
       this.tileMap.clear(true, true);  // Clear all children and destroy them
     }
@@ -626,6 +697,7 @@ export default class GameScene extends Phaser.Scene {
     // Render new room
     this.renderTileMap();
     this.setupEnemies();
+    this.setupTreasures();
 
     // Position player at the corresponding door in the new room
     this.positionPlayerAtDoor(previousRoomId);
