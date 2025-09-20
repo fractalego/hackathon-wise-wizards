@@ -3,7 +3,7 @@ import { Area, Player, Enemy, Position } from '../models/GameModels';
 import CollisionService from '../services/CollisionService';
 import MCPConnector from '../services/MCPConnector';
 import ImageGenerationService, { GeneratedImages } from '../services/ImageGenerationService';
-import { TILE_TYPES, getTileBySymbol, RoomLayout } from '../config/tiles';
+import { TILE_TYPES, getTileBySymbol, RoomLayout, WorldLayout, DoorConnection } from '../config/tiles';
 
 export default class GameScene extends Phaser.Scene {
   private currentArea: Area | null = null;
@@ -19,6 +19,8 @@ export default class GameScene extends Phaser.Scene {
   private generatedImages: GeneratedImages | null = null;
   private mcpSummary: string = '';
   private initData: { generatedImages: GeneratedImages | null; mcpSummary: string } | null = null;
+  private worldLayout: WorldLayout | null = null;
+  private currentRoomId: string = '';
   private roomLayout: RoomLayout | null = null;
   private tileMap: Phaser.GameObjects.Group | null = null;
 
@@ -37,13 +39,17 @@ export default class GameScene extends Phaser.Scene {
     console.log('GameScene generatedImages set to:', this.generatedImages);
 
     if (this.generatedImages) {
-      console.log('Room layout in GameScene:', this.generatedImages.roomLayout);
+      console.log('World layout in GameScene:', this.generatedImages.worldLayout);
       console.log('Player sprite URL in GameScene:', this.generatedImages.playerSprite);
       console.log('Enemy sprites count:', this.generatedImages.enemySprites.length);
       console.log('Treasure sprites count:', this.generatedImages.treasureSprites.length);
       console.log('Tiles count:', this.generatedImages.tiles ? Object.keys(this.generatedImages.tiles).length : 0);
 
-      this.roomLayout = this.generatedImages.roomLayout || null;
+      this.worldLayout = this.generatedImages.worldLayout || null;
+      if (this.worldLayout) {
+        this.currentRoomId = this.worldLayout.startingRoomId;
+        this.roomLayout = this.worldLayout.rooms.find(room => room.id === this.currentRoomId) || null;
+      }
     }
   }
 
@@ -481,11 +487,119 @@ export default class GameScene extends Phaser.Scene {
       this.player.y = validPosition.y;
       this.playerData.position = validPosition;
       this.playerData.state = 'walking';
+
+      // Check for door collisions
+      this.checkDoorCollisions();
     } else {
       this.playerData.state = 'idle';
     }
 
     this.updateEnemies(delta);
+  }
+
+  private checkDoorCollisions(): void {
+    if (!this.player || !this.playerData || !this.roomLayout) return;
+
+    const playerTileX = Math.floor(this.playerData.position.x / 32);
+    const playerTileY = Math.floor(this.playerData.position.y / 32);
+
+    // Check if player is on a door tile
+    const tileSymbol = this.roomLayout.tiles[playerTileY]?.[playerTileX];
+    if (tileSymbol === 'D') {
+      // Find the door connection for this position
+      const door = this.roomLayout.doors.find(d => d.x === playerTileX && d.y === playerTileY);
+      if (door) {
+        console.log(`Player stepped on door at (${playerTileX}, ${playerTileY}) leading to ${door.targetRoomId}`);
+        this.transitionToRoom(door.targetRoomId);
+      }
+    }
+  }
+
+  private transitionToRoom(targetRoomId: string): void {
+    if (!this.worldLayout) return;
+
+    const targetRoom = this.worldLayout.rooms.find(room => room.id === targetRoomId);
+    if (!targetRoom) {
+      console.error(`Target room ${targetRoomId} not found`);
+      return;
+    }
+
+    console.log(`Transitioning from ${this.currentRoomId} to ${targetRoomId}`);
+
+    // Store previous room ID before updating
+    const previousRoomId = this.currentRoomId;
+
+    // Update current room
+    this.currentRoomId = targetRoomId;
+    this.roomLayout = targetRoom;
+
+    // Clear existing content
+    this.enemies.clear();
+    if (this.tileMap) {
+      this.tileMap.destroy();
+    }
+
+    // Render new room
+    this.renderTileMap();
+    this.setupEnemies();
+
+    // Position player at the corresponding door in the new room
+    this.positionPlayerAtDoor(previousRoomId);
+
+    // Update collision map for new room
+    this.updateCollisionForRoom();
+  }
+
+  private positionPlayerAtDoor(fromRoomId: string): void {
+    if (!this.roomLayout || !this.player || !this.playerData) return;
+
+    // Find the door that leads back to the previous room
+    const entryDoor = this.roomLayout.doors.find(door => door.targetRoomId === fromRoomId);
+    if (entryDoor) {
+      // Position player at the door entrance
+      const doorX = entryDoor.x * 32 + 16;
+      const doorY = entryDoor.y * 32 + 16;
+
+      // Offset slightly into the room based on direction
+      let offsetX = 0, offsetY = 0;
+      switch (entryDoor.direction) {
+        case 'north': offsetY = 32; break;
+        case 'south': offsetY = -32; break;
+        case 'east': offsetX = -32; break;
+        case 'west': offsetX = 32; break;
+      }
+
+      this.player.x = doorX + offsetX;
+      this.player.y = doorY + offsetY;
+      this.playerData.position = { x: this.player.x, y: this.player.y };
+
+      console.log(`Player positioned at door entrance: (${this.player.x}, ${this.player.y})`);
+    } else {
+      // Fallback to random spawn if no corresponding door found
+      const newSpawnPos = this.findWalkableSpawnPosition();
+      this.player.x = newSpawnPos.x;
+      this.player.y = newSpawnPos.y;
+      this.playerData.position = newSpawnPos;
+      console.log(`Fallback spawn at: (${newSpawnPos.x}, ${newSpawnPos.y})`);
+    }
+  }
+
+  private updateCollisionForRoom(): void {
+    if (!this.roomLayout) return;
+
+    // Create collision map for the current room
+    const walkableMap: boolean[][] = [];
+    for (let y = 0; y < this.roomLayout.height; y++) {
+      const row: boolean[] = [];
+      for (let x = 0; x < this.roomLayout.width; x++) {
+        const tileSymbol = this.roomLayout.tiles[y]?.[x] || '.';
+        const tileType = getTileBySymbol(tileSymbol);
+        row.push(tileType?.walkable || false);
+      }
+      walkableMap.push(row);
+    }
+
+    this.collisionService.setTileBasedCollision(walkableMap, 32);
   }
 
   private updateEnemies(delta: number): void {

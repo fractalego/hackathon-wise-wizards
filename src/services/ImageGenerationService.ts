@@ -1,5 +1,5 @@
 import { GAME_PROMPTS, SINGLE_ASSET_PROMPTS, TILE_PROMPTS, ROOM_LAYOUT_PROMPT, createThemePrompt } from '../config/prompts';
-import { TILE_TYPES, GeneratedTiles, RoomLayout, SpawnPoint } from '../config/tiles';
+import { TILE_TYPES, GeneratedTiles, RoomLayout, SpawnPoint, WorldLayout } from '../config/tiles';
 
 export interface GeneratedImages {
   mapBackground?: string;
@@ -8,7 +8,7 @@ export interface GeneratedImages {
   treasureSprites: string[];
   collisionMap?: string;
   tiles?: GeneratedTiles;
-  roomLayout?: RoomLayout;
+  worldLayout?: WorldLayout;
 }
 
 export class ImageGenerationService {
@@ -71,14 +71,19 @@ export class ImageGenerationService {
     return null;
   }
 
-  private saveCachedImage(prompt: string, size: string, imageUrl: string): void {
+  private async saveCachedImage(prompt: string, size: string, imageUrl: string): Promise<void> {
     if (!this.useCaching) return;
 
     try {
       const cacheKey = this.getCacheKey(prompt, size);
-      localStorage.setItem(cacheKey, imageUrl);
-      console.log(`SAVED to cache - Key: ${cacheKey}, prompt: "${prompt.substring(0, 50)}..."`);
-      console.log(`Saved URL: ${imageUrl.substring(0, 50)}...`);
+
+      // Download the image and convert to base64
+      console.log(`Downloading image for caching: ${imageUrl.substring(0, 50)}...`);
+      const base64Data = await this.downloadAndConvertToBase64(imageUrl);
+
+      localStorage.setItem(cacheKey, base64Data);
+      console.log(`SAVED to cache as base64 - Key: ${cacheKey}, prompt: "${prompt.substring(0, 50)}..."`);
+      console.log(`Base64 data length: ${base64Data.length}`);
     } catch (error) {
       console.warn('Error saving to cache:', error);
       // Clear some cache if storage is full
@@ -86,13 +91,50 @@ export class ImageGenerationService {
         this.clearOldCache();
         // Try again
         try {
+          const base64Data = await this.downloadAndConvertToBase64(imageUrl);
           const cacheKey = this.getCacheKey(prompt, size);
-          localStorage.setItem(cacheKey, imageUrl);
+          localStorage.setItem(cacheKey, base64Data);
         } catch (retryError) {
-          console.warn('Failed to cache even after cleanup:', retryError);
+          console.warn('Failed to cache after clearing old cache:', retryError);
         }
       }
     }
+  }
+
+  private async downloadAndConvertToBase64(imageUrl: string): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+
+      img.onload = () => {
+        try {
+          // Create canvas to convert image to base64
+          const canvas = document.createElement('canvas');
+          const ctx = canvas.getContext('2d');
+
+          if (!ctx) {
+            reject(new Error('Could not get canvas context'));
+            return;
+          }
+
+          canvas.width = img.width;
+          canvas.height = img.height;
+          ctx.drawImage(img, 0, 0);
+
+          // Convert to base64 with good compression
+          const base64Data = canvas.toDataURL('image/jpeg', 0.8);
+          resolve(base64Data);
+        } catch (error) {
+          reject(error);
+        }
+      };
+
+      img.onerror = () => {
+        reject(new Error(`Failed to load image: ${imageUrl}`));
+      };
+
+      img.src = imageUrl;
+    });
   }
 
   private clearOldCache(): void {
@@ -183,8 +225,10 @@ export class ImageGenerationService {
 
     const heatmapDataUrl = canvas.toDataURL('image/png');
 
-    // Save to cache
-    this.saveCachedImage(heatmapCacheKey, `${width}x${height}`, heatmapDataUrl);
+    // Save to cache in background
+    this.saveCachedImage(heatmapCacheKey, `${width}x${height}`, heatmapDataUrl).catch(error => {
+      console.warn('Failed to cache heatmap:', error);
+    });
 
     return heatmapDataUrl;
   }
@@ -249,8 +293,10 @@ export class ImageGenerationService {
         const collisionMapUrl = data.data[0].url;
         console.log('OpenAI Variation API SUCCESS - Collision Map URL:', collisionMapUrl);
 
-        // Save collision map to cache
-        this.saveCachedImage(collisionCacheKey, '1024x1024', collisionMapUrl);
+        // Save collision map to cache in background
+        this.saveCachedImage(collisionCacheKey, '1024x1024', collisionMapUrl).catch(error => {
+          console.warn('Failed to cache collision map:', error);
+        });
 
         console.log('Returning - Background type:', typeof backgroundUrl);
         console.log('Returning - Collision Map type:', typeof collisionMapUrl);
@@ -298,95 +344,117 @@ export class ImageGenerationService {
     return tiles;
   }
 
-  async generateRoomLayout(): Promise<RoomLayout> {
-    try {
-      console.log('Generating room layout with GPT-4o...');
+  async generateWorldLayout(): Promise<WorldLayout> {
+    console.log('Generating connected world layout...');
 
-      const tileSymbols = TILE_TYPES.map(tile => `${tile.symbol} = ${tile.name} (${tile.walkable ? 'walkable' : 'blocked'})`).join('\n');
+    // Create deterministic room connections
+    const rooms: RoomLayout[] = [];
 
-      const prompt = ROOM_LAYOUT_PROMPT.replace('{{tileSymbols}}', tileSymbols);
+    // Room 1: Starting room with door to the south
+    const room1: RoomLayout = {
+      id: 'room1',
+      width: 20,
+      height: 15,
+      tiles: this.generateRoomTiles(20, 15, [{ side: 'south', position: 10 }]),
+      spawnPoints: [
+        { x: 3 * 32 + 16, y: 3 * 32 + 16, type: 'enemy' },
+        { x: 16 * 32 + 16, y: 5 * 32 + 16, type: 'enemy' }
+      ],
+      doors: [{ x: 10, y: 14, direction: 'south', targetRoomId: 'room2' }]
+    };
 
-      const response = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${this.apiKey}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          model: 'gpt-4o',
-          messages: [
-            {
-              role: 'user',
-              content: prompt
-            }
-          ],
-          max_tokens: 500,
-          temperature: 0.7
-        })
-      });
+    // Room 2: Connected to room1 (north) and room3 (east)
+    const room2: RoomLayout = {
+      id: 'room2',
+      width: 20,
+      height: 15,
+      tiles: this.generateRoomTiles(20, 15, [
+        { side: 'north', position: 10 },
+        { side: 'east', position: 7 }
+      ]),
+      spawnPoints: [
+        { x: 5 * 32 + 16, y: 8 * 32 + 16, type: 'enemy' },
+        { x: 14 * 32 + 16, y: 11 * 32 + 16, type: 'enemy' },
+        { x: 8 * 32 + 16, y: 4 * 32 + 16, type: 'enemy' }
+      ],
+      doors: [
+        { x: 10, y: 0, direction: 'north', targetRoomId: 'room1' },
+        { x: 19, y: 7, direction: 'east', targetRoomId: 'room3' }
+      ]
+    };
 
-      if (!response.ok) {
-        throw new Error(`GPT-4o API error: ${response.status}`);
-      }
+    // Room 3: Connected to room2 (west) and room4 (south)
+    const room3: RoomLayout = {
+      id: 'room3',
+      width: 20,
+      height: 15,
+      tiles: this.generateRoomTiles(20, 15, [
+        { side: 'west', position: 7 },
+        { side: 'south', position: 12 }
+      ]),
+      spawnPoints: [
+        { x: 6 * 32 + 16, y: 6 * 32 + 16, type: 'enemy' },
+        { x: 15 * 32 + 16, y: 9 * 32 + 16, type: 'enemy' }
+      ],
+      doors: [
+        { x: 0, y: 7, direction: 'west', targetRoomId: 'room2' },
+        { x: 12, y: 14, direction: 'south', targetRoomId: 'room4' }
+      ]
+    };
 
-      const data = await response.json();
-      const layoutText = data.choices[0].message.content.trim();
+    // Room 4: Final room connected to room3 (north)
+    const room4: RoomLayout = {
+      id: 'room4',
+      width: 20,
+      height: 15,
+      tiles: this.generateRoomTiles(20, 15, [{ side: 'north', position: 12 }]),
+      spawnPoints: [
+        { x: 4 * 32 + 16, y: 4 * 32 + 16, type: 'enemy' },
+        { x: 10 * 32 + 16, y: 8 * 32 + 16, type: 'enemy' },
+        { x: 16 * 32 + 16, y: 6 * 32 + 16, type: 'enemy' },
+        { x: 12 * 32 + 16, y: 11 * 32 + 16, type: 'enemy' }
+      ],
+      doors: [{ x: 12, y: 0, direction: 'north', targetRoomId: 'room3' }]
+    };
 
-      // Parse the layout into a 2D array and extract spawn points
-      const lines = layoutText.split('\n').filter((line: string) => line.trim().length > 0);
-      const spawnPoints: SpawnPoint[] = [];
+    rooms.push(room1, room2, room3, room4);
 
-      const tiles = lines.map((line: string, row: number) =>
-        line.split('').map((symbol: string, col: number) => {
-          if (symbol === 'P') {
-            spawnPoints.push({ x: col * 32 + 16, y: row * 32 + 16, type: 'player' });
-            return '.'; // Replace with grass
-          } else if (symbol === 'E') {
-            spawnPoints.push({ x: col * 32 + 16, y: row * 32 + 16, type: 'enemy' });
-            return '.'; // Replace with grass
+    return {
+      rooms: rooms,
+      startingRoomId: 'room1'
+    };
+  }
+
+  private generateRoomTiles(width: number, height: number, doors: { side: 'north' | 'south' | 'east' | 'west', position: number }[]): string[][] {
+    const tiles: string[][] = [];
+
+    for (let y = 0; y < height; y++) {
+      const row: string[] = [];
+      for (let x = 0; x < width; x++) {
+        // Walls around edges
+        if (x === 0 || x === width - 1 || y === 0 || y === height - 1) {
+          // Check if this position should be a door
+          let isDoor = false;
+          for (const door of doors) {
+            if (door.side === 'north' && y === 0 && x === door.position) isDoor = true;
+            if (door.side === 'south' && y === height - 1 && x === door.position) isDoor = true;
+            if (door.side === 'west' && x === 0 && y === door.position) isDoor = true;
+            if (door.side === 'east' && x === width - 1 && y === door.position) isDoor = true;
           }
-          return symbol;
-        })
-      );
 
-      return {
-        id: 'room1',
-        width: 20,
-        height: 15,
-        tiles: tiles,
-        spawnPoints: spawnPoints,
-        doors: []
-      };
-
-    } catch (error) {
-      console.error('Failed to generate room layout, using default:', error);
-
-      // Fallback to a simple room layout
-      const defaultRoom = Array(15).fill(null).map((_, y) =>
-        Array(20).fill(null).map((_, x) => {
-          if (x === 0 || x === 19 || y === 0 || y === 14) return '#'; // walls
-          if (x === 10 && y === 14) return 'D'; // door
-          if (Math.random() < 0.1) return 'T'; // trees
-          if (Math.random() < 0.05) return 'R'; // rocks
-          return '.'; // grass
-        })
-      );
-
-      const defaultSpawnPoints: SpawnPoint[] = [
-        { x: 2 * 32 + 16, y: 2 * 32 + 16, type: 'player' },
-        { x: 15 * 32 + 16, y: 5 * 32 + 16, type: 'enemy' },
-        { x: 8 * 32 + 16, y: 10 * 32 + 16, type: 'enemy' }
-      ];
-
-      return {
-        id: 'default_room',
-        width: 20,
-        height: 15,
-        tiles: defaultRoom,
-        spawnPoints: defaultSpawnPoints,
-        doors: []
-      };
+          row.push(isDoor ? 'D' : '#');
+        } else {
+          // Interior - add some obstacles and decorations deterministically
+          if ((x + y) % 13 === 0) row.push('T'); // Trees
+          else if ((x * y) % 17 === 0) row.push('R'); // Rocks
+          else if ((x + y * 2) % 23 === 0) row.push('F'); // Flowers
+          else row.push('.'); // Grass
+        }
+      }
+      tiles.push(row);
     }
+
+    return tiles;
   }
 
   async generateImage(prompt: string, size: '1024x1024' | '1024x1792' | '1792x1024' = '1024x1024'): Promise<string> {
@@ -427,8 +495,10 @@ export class ImageGenerationService {
 
       if (data.data && data.data.length > 0) {
         const imageUrl = data.data[0].url;
-        // Save to cache
-        this.saveCachedImage(fullPrompt, size, imageUrl);
+        // Save to cache in background
+        this.saveCachedImage(fullPrompt, size, imageUrl).catch(error => {
+          console.warn('Failed to cache image:', error);
+        });
         return imageUrl;
       } else {
         throw new Error('No image generated');

@@ -128,16 +128,16 @@ export default class LoadingScene extends Phaser.Scene {
 
       await this.delay(1000);
 
-      // Generate room layout with GPT-4o
-      this.updateStatus('Generating room layout...');
+      // Generate world layout with connected rooms
+      this.updateStatus('Generating world layout...');
       try {
-        const roomLayout = await this.imageGenerator.generateRoomLayout();
-        results.roomLayout = roomLayout;
-        console.log('Generated room layout:', roomLayout);
+        const worldLayout = await this.imageGenerator.generateWorldLayout();
+        results.worldLayout = worldLayout;
+        console.log('Generated world layout:', worldLayout);
         this.incrementProgress();
-        this.updateStatus('Room layout generated');
+        this.updateStatus('World layout generated');
       } catch (error) {
-        console.error('Failed to generate room layout:', error);
+        console.error('Failed to generate world layout:', error);
         this.incrementProgress();
       }
 

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Clear Cache</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            background: #1a1a1a;
+            color: #fff;
+        }
+        .container {
+            text-align: center;
+            padding: 40px;
+            background: #2a2a2a;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+        .success {
+            color: #4CAF50;
+            font-size: 24px;
+            margin: 20px 0;
+        }
+        .info {
+            color: #ccc;
+            margin: 10px 0;
+            font-size: 14px;
+        }
+        h1 {
+            color: #fff;
+            margin-bottom: 20px;
+        }
+        .progress {
+            width: 300px;
+            height: 20px;
+            background: #444;
+            border-radius: 10px;
+            overflow: hidden;
+            margin: 20px auto;
+        }
+        .progress-bar {
+            height: 100%;
+            background: #4CAF50;
+            transition: width 0.3s ease;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🗑️ Cache Cleaner</h1>
+        <div class="progress">
+            <div class="progress-bar" id="progress"></div>
+        </div>
+        <div id="status">Clearing cache...</div>
+        <div id="info"></div>
+    </div>
+    <script>
+        // Clear all image cache from localStorage
+        const cacheKeys = Object.keys(localStorage).filter(key => key.startsWith('img_cache_'));
+        const count = cacheKeys.length;
+
+        // Calculate size before clearing
+        let totalSize = 0;
+        cacheKeys.forEach(key => {
+            const item = localStorage.getItem(key);
+            if (item) {
+                totalSize += item.length;
+            }
+        });
+        const sizeMB = (totalSize / (1024 * 1024)).toFixed(2);
+
+        // Animate progress bar
+        const progressBar = document.getElementById('progress');
+        progressBar.style.width = '50%';
+
+        // Clear the cache with a small delay for visual effect
+        setTimeout(() => {
+            cacheKeys.forEach(key => localStorage.removeItem(key));
+
+            progressBar.style.width = '100%';
+
+            // Display results
+            document.getElementById('status').innerHTML =
+                '<div class="success">✅ Cache Cleared Successfully!</div>';
+            document.getElementById('info').innerHTML =
+                '<div class="info">Removed <strong>' + count + '</strong> cached images</div>' +
+                '<div class="info">Freed <strong>~' + sizeMB + ' MB</strong> of storage</div>' +
+                '<div class="info" style="margin-top: 20px; color: #888;">This window will close automatically...</div>';
+
+            console.log('Cleared ' + count + ' cached images (~' + sizeMB + ' MB)');
+
+            // Auto-close after 3 seconds
+            setTimeout(() => {
+                window.close();
+                // If window.close() doesn't work (some browsers block it)
+                document.body.innerHTML = '<div style="display: flex; justify-content: center; align-items: center; height: 100vh; color: #4CAF50; font-size: 20px;">Cache cleared! You can close this window.</div>';
+            }, 3000);
+        }, 500);
+    </script>
+</body>
+</html>
